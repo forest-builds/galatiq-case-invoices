@@ -117,3 +117,97 @@ Output should include structured logs and results.
 ## Submission
 
 Submit your solution as a link to a public GitHub repository — GitHub only (github.com).
+
+---
+
+# Implementation Notes
+
+*Everything from this line down was written by the candidate (Forest Coon) for this submission. The assignment text above is preserved exactly as provided.*
+
+## TL;DR
+
+A working, tested prototype. `uv sync && uv run python main.py --all --offline` runs the full pipeline over every sample invoice with no API key required. 60 tests pass, including a golden-outcome matrix over all 20 non-duplicate fixture files (the 21st, a deliberate duplicate invoice number, is exercised by a dedicated test instead). The live Tesseract integration test skips when the optional system binary is unavailable.
+
+The design choice I kept coming back to: this case isn't really "the extraction is messy," it's **"the same person invoices and pays, and nobody checks their work."** Under-billing quietly loses revenue; over-billing loses customers; and one person controlling both ends of the transaction is a theft vector, not just a data-quality problem. Every architectural decision below traces back to fixing that — not just automating the existing (broken) process faster.
+
+## Quick Start
+
+```bash
+uv sync
+uv run python main.py --invoice_path=data/invoices/invoice_1003.txt   # single invoice
+uv run python main.py --all --offline                                  # every fixture, no API key
+uv run pytest tests/ -v                                                # 60 tests (+ 1 optional live-OCR test)
+```
+
+Set `XAI_API_KEY` (and optionally `XAI_MODEL`, default `grok-4`) to use live Grok reasoning for the Approval/QA judgment calls. **Leave it unset and the system runs the exact same pipeline with a deterministic rules-based reasoning adapter instead** — same decisions, same exit codes, zero degradation. This wasn't a fallback bolted on for safety; it's a first-class adapter behind the same interface Grok uses, so the system is fully gradeable without handing out an API key.
+
+Exit codes: `0` approve · `1` reject · `2` escalate_to_human · `3` unhandled error.
+
+## Architecture
+
+**Pattern:** Hexagonal (ports-and-adapters). The domain logic and the LangGraph orchestration never touch a file, a database driver, or an LLM client directly — they depend only on four Ports (`InvoiceSourcePort`, `InventoryLedgerPort`, `ReasoningPort`, `PaymentPort`), and swappable Adapters implement them. That's what makes the offline/online reasoning swap, and the six different invoice formats, clean instead of a pile of `if` statements.
+
+```mermaid
+flowchart LR
+    ING["Ingestion<br/>(deterministic parse;<br/>LLM-assisted repair only)"] --> VAL["Validation<br/>(all deterministic checks)"]
+    VAL -->|"repair needed, max 2x"| ING
+    VAL -->|"findings ready"| APP["Approval<br/>(drafts decision + rationale)"]
+    APP --> QA["QA / Critic<br/>(adversarial review,<br/>tighten-only, max 2 rounds)"]
+    QA -->|"revise"| APP
+    QA -->|"concur: approve"| PAY["Payment"]
+    QA -->|"tighten"| REJ["Reject"] & ESC["Escalate to Human"]
+```
+
+See the [full technical architecture](docs/architecture-diagram.md) for ports, adapters, and infrastructure, or the [product flow](docs/product-flow.md) for the agent journey and end product.
+
+**Five agents, not four.** The case brief specifies four stages; I added a fifth. Approval alone drafting a decision that alone triggers Payment recreates the exact control failure from the business background — one actor's judgment, unchecked, moves money. **QA/Critic** is a second agent that adversarially reviews Approval's draft against the findings before anything reaches Payment. It can only *tighten* a decision (approve→escalate, escalate→reject) or send it back for revision — never loosen one. It's the maker-checker principle applied to the agent layer, mirroring the invoice-ledger fix applied to the human-process layer (below).
+
+**Deterministic where it must be, agentic where it should be.** Every fact — stock levels, math reconciliation, duplicate detection, aggregated quantities across repeated line items — is computed by plain Python, never by an LLM. Findings are data, not opinions. The LLM's job is the judgment call: given these facts, does this decision hold up, and is the reasoning behind it actually sound. This split is also why Grok going down doesn't take the system down — every LLM call is wrapped and falls back to the same deterministic policy the offline adapter uses, with the fallback itself written to the audit log. Ingestion follows the same discipline in miniature: the first pass is always deterministic parsing (no hallucination risk on a dollar amount), and only when Validation names a specific field it couldn't resolve does Ingestion get one targeted LLM call to interpret *that* field — never a blind re-parse, and never free-form extraction from the raw document.
+
+**Format detection fails closed, not open.** Invoice files are identified by content sniff first, file extension second — a `.txt` file that's actually PDF magic bytes gets parsed as PDF. Anything genuinely unrecognized is quarantined rather than crashing the batch: it still produces a result, flagged as a CRITICAL finding that blocks payment, so a malformed or unexpected file in `data/invoices/` degrades to "a human should look at this" instead of "the pipeline died at 2am." Six formats are supported (the case brief asked for four: PDF, CSV, JSON, TXT — this also handles XML and Excel).
+
+**A custom-built local MCP server, not a third-party one.** All database access (inventory, the invoice ledger, the audit log) goes through a small MCP tool server rather than raw SQL calls from agent code — real tool-use, not just prompt engineering. I evaluated existing SQLite MCP servers first: Anthropic's own reference implementation was archived with a disclosed, unpatched SQL injection vulnerability, and the other options I found were either Docker-dependent (one pulls a HuggingFace model at runtime for natural-language SQL, which breaks this case's "no internet" requirement even if unused), Node/Go-based in an otherwise all-Python stack, or read-only by design. So I built a minimal one instead: six typed tools (five for the core pipeline plus one read-only tool supporting `--resolve`, below), every query parameterized, zero raw-SQL surface — no Docker, no network, no injection risk.
+
+**Idempotent payment across both boundaries.** The invoice number crosses `PaymentPort` as a required idempotency key, so retrying after a partial failure returns the provider's original result instead of issuing a second transfer. Separately, the MCP server's `finalize_payment` transaction atomically checks the paid flag, marks the invoice paid, and decrements stock. That two-layer design closes the failure window between an external payment side effect and the local ledger update; SQLite alone cannot make those two systems one atomic transaction. The mock adapter enforces and tests the provider-side contract in memory. A production adapter must forward the same key to a payment provider with durable idempotency support.
+
+**Currency: track, don't fake.** One sample invoice is in EUR. I looked at converting it — found a legitimate MCP currency tool — and then didn't use it, because a live FX lookup means the "no internet" requirement gets violated for exactly one invoice at demo time. The system tracks currency explicitly (`Amount = {value, currency}`) and escalates any non-USD invoice to a human rather than inventing an exchange rate. Honest scope beats a fake conversion rate.
+
+## Testing
+
+60 tests plus one optional live-OCR integration test, `uv run pytest tests/ -v`:
+- A golden outcome matrix (`tests/fixtures/expected_outcomes.py`) asserting the exact decision for all 20 non-duplicate fixture files, run against a fresh temp database each time.
+- Duplicate-invoice, ledger double-payment-refusal, and provider idempotency-key tests.
+- A test proving Ingestion never raises on any of the 21 fixtures, however malformed.
+- A test proving the "never silently auto-approve a CRITICAL finding" floor is enforced in code — using a deliberately-wrong stub reasoning adapter, so the test can't pass just because the real adapter happens to be well-behaved.
+- Repair-loop tests distinguishing a genuinely fixable field from one that no amount of retrying could resolve (e.g. a due date of literally `"yesterday"` shouldn't burn a retry loop trying to parse it) — and a test proving a repair round actually changes the outcome (calls the verification adapter and gets a different, better value back), not just silently re-running the identical deterministic parse.
+- `tests/test_parser_robustness.py`: content-sniff wins over a wrong file extension, an unrecognized payload is quarantined rather than crashing, and an empty/unreadable PDF fails closed through the full pipeline instead of producing a false "clean" result.
+
+`python main.py --all` (against the live, persistent DB rather than pytest's isolated one) is deliberately *not* the same as the test suite: later invoices in that run see a shared inventory already depleted by earlier approvals, which is realistic production behavior, not a bug.
+
+## Above and Beyond
+
+- Went past the README's four evaluation scenarios: found and handled additional real traps in the sample data — stock exceeded via *aggregated* quantities across repeated line items within one invoice (`invoice_1013`, `invoice_1010`), OCR-corrupted characters (`invoice_1012`'s "2O26"), messy CSV layouts with two different structures (`invoice_1006` vs `invoice_1007`/`1015`), and internally-inconsistent stated totals (`invoice_1009`).
+- `--resolve=<invoice_number> --decision=<approve|reject>` — a real workflow for actually resolving an escalated invoice after human review, not just a dead-end log line.
+- Every finding carries structured `raw_evidence` (not prose) so downstream code and a human reviewer can both inspect exactly what triggered it.
+- Rich terminal output (per-invoice panels, a findings table, a batch summary) plus a JSON report per invoice in `reports/`.
+- The architecture went through an actual adversarial review pass before I wrote a line of code — three independent reviewers (a completeness rubric, a live version-verification pass against PyPI, and an adversarial reviewer trying to construct two spec-compliant implementations that would still be incompatible) caught real gaps — an unspecified shared state schema, an unpinned MCP tool contract, a contradiction between two schema rules — that I fixed before implementation started, not after a bug report.
+- Content-sniffing format detection (magic bytes / structural sniff, not just file extension) with fail-closed quarantine for anything unrecognized, plus a 6th supported invoice format (Excel/`.xlsx`) beyond the four named in the case brief.
+- Ingestion's repair path is genuinely agentic, not just a retry heuristic wearing an "agent" label: Validation names the specific field it couldn't resolve, and Ingestion gets one targeted LLM call to interpret exactly that field before falling back — never a blind full re-parse, and this was caught and fixed as a real gap between the architecture's stated design and the initial implementation, not designed in from the start.
+
+## How This Was Built (Methodology)
+
+This wasn't vibe-coded. I ran a structured spec-driven workflow (BMAD) end-to-end, and the full decision trail — including the calls I reversed, like the MCP server choice — is committed in [`_bmad-output/`](_bmad-output/). If you want to see the thinking behind the code, start here:
+
+- **[Architecture spine](_bmad-output/planning-artifacts/architecture/architecture-galatiq-case-invoices-2026-07-10/ARCHITECTURE-SPINE.md)** — the invariants everything was built from.
+- **[Adversarial review](_bmad-output/planning-artifacts/architecture/architecture-galatiq-case-invoices-2026-07-10/reviews/review-adversarial.md)** · **[rubric](_bmad-output/planning-artifacts/architecture/architecture-galatiq-case-invoices-2026-07-10/reviews/review-rubric.md)** · **[version verification](_bmad-output/planning-artifacts/architecture/architecture-galatiq-case-invoices-2026-07-10/reviews/review-versions.md)** — the three pre-code review passes and the gaps they caught.
+- **[Implementation spec](_bmad-output/implementation-artifacts/spec-invoice-pipeline.md)** — the machine contract the build was driven from.
+- **[Brainstorming session](_bmad-output/brainstorming/brainstorm-agent-architecture-2026-07-10/)** — where the five-agent shape came from.
+
+(The BMAD framework itself is installed locally but git-ignored — only the artifacts it produced are checked in.)
+
+## Known Limitations (Scoped Out, Deliberately)
+
+- Item matching is exact (case/whitespace/punctuation-normalized), not fuzzy — good enough for these fixtures, would need a real fuzzy-match library for messier real-world OCR.
+- The audit log is append-only but not cryptographically tamper-evident.
+- No LLM tracing/observability platform (Langfuse etc.) wired in — structured logging only.
+- Postgres and a web UI were both explicitly out of scope for a local CLI prototype; SQLite and `rich` terminal output cover the requirements without the added complexity.

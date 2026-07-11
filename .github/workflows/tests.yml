@@ -1,0 +1,38 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Enables the live OCR test (tests/test_parser_robustness.py) instead
+      # of leaving it skipped -- Tesseract is optional at runtime (the
+      # parser fails closed if it's missing) but cheap to install here so
+      # CI exercises the full suite.
+      - name: Install Tesseract
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check core/ adapters/ mcp_server/ db/ main.py tests/
+
+      - name: Test
+        run: uv run pytest tests/ -v

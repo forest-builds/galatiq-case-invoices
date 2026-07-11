@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""CLI entry point (AD-8, operational envelope).
+
+    python main.py --invoice_path=data/invoices/invoice_1001.txt
+    python main.py --all
+    python main.py --invoice_path=... --offline
+    python main.py --resolve=INV-1014 --decision=approve
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import sys
+from pathlib import Path
+
+from rich.console import Console
+from rich.logging import RichHandler
+from rich.panel import Panel
+from rich.table import Table
+
+from adapters.mcp_db import InventoryLedgerMCPClient
+from adapters.parsers import parse_invoice
+from adapters.payment import MockPaymentAdapter
+from adapters.reasoning import get_reasoning_port
+from adapters.reasoning.offline import OfflineReasoningAdapter
+from core.domain import Decision, GraphState, Invoice
+from core.errors import PortError
+from core.graph import run_invoice
+from core.ports import InvoiceSourcePort
+from db.seed import seed
+
+console = Console()
+
+EXIT_CODES: dict[str, int] = {"approve": 0, "reject": 1, "escalate_to_human": 2}
+EXIT_ERROR = 3
+
+DB_PATH = os.environ.get("INVOICE_DB_PATH", "inventory.db")
+REPORTS_DIR = Path("reports")
+
+# Formats we will batch-pick up from data/invoices/. Quarantine still
+# handles unknown extensions if someone passes --invoice_path explicitly.
+_INVOICE_SUFFIXES = {".txt", ".csv", ".json", ".xml", ".pdf", ".xlsx", ".xlsm"}
+
+
+class _RoutingSource(InvoiceSourcePort):
+    """Thin InvoiceSourcePort that dispatches via content sniff + extension
+    fallback (adapters/parsers owns detection and quarantine)."""
+
+    def parse(self, path: str):
+        return parse_invoice(path)
+
+
+def _setup_logging() -> None:
+    level = os.environ.get("LOG_LEVEL", "INFO").upper()
+    logging.basicConfig(
+        level=level,
+        format="%(message)s",
+        datefmt="[%X]",
+        handlers=[RichHandler(console=console, show_path=False, rich_tracebacks=True)],
+        force=True,
+    )
+
+
+def _ensure_db() -> None:
+    if not Path(DB_PATH).exists():
+        console.print(f"[dim]No inventory DB found at {DB_PATH!r} -- seeding...[/dim]")
+        seed(DB_PATH)
+
+
+def _render_result(path: str, state: GraphState) -> None:
+    decision = state.approval_decision
+    invoice = state.invoice
+    assert decision is not None and invoice is not None
+
+    color = {"approve": "green", "reject": "red", "escalate_to_human": "yellow"}[decision.decision]
+    panel_body = (
+        f"[bold]{invoice.invoice_number}[/bold] -- {invoice.vendor_parsed or invoice.vendor_raw}\n"
+        f"Amount: {invoice.amount}\n\n"
+        f"[{color}]{decision.decision.upper()}[/{color}] (round {decision.round})\n"
+        f"{decision.rationale}"
+    )
+    console.print(Panel(panel_body, title=path, border_style=color))
+
+    if state.findings:
+        table = Table(title="Findings", show_lines=False)
+        table.add_column("Category")
+        table.add_column("Severity")
+        table.add_column("Message")
+        for f in state.findings:
+            sev_color = {"CRITICAL": "red", "WARNING": "yellow", "INFO": "cyan"}[f.severity]
+            table.add_row(f.category, f"[{sev_color}]{f.severity}[/{sev_color}]", f.message)
+        console.print(table)
+
+
+def _write_report(state: GraphState) -> None:
+    REPORTS_DIR.mkdir(exist_ok=True)
+    invoice = state.invoice
+    assert invoice is not None
+    report_path = REPORTS_DIR / f"{invoice.invoice_number}.json"
+    report_path.write_text(
+        json.dumps(
+            {
+                "invoice_number": invoice.invoice_number,
+                "vendor": invoice.vendor_parsed or invoice.vendor_raw,
+                "amount": str(invoice.amount),
+                "decision": state.approval_decision.decision if state.approval_decision else None,
+                "rationale": state.approval_decision.rationale if state.approval_decision else None,
+                "round": state.approval_decision.round if state.approval_decision else None,
+                "findings": [f.model_dump() for f in state.findings],
+                "stage": state.stage,
+            },
+            indent=2,
+            default=str,
+        )
+    )
+
+
+def _run_one(path: str, force_offline: bool) -> int:
+    ledger = InventoryLedgerMCPClient(db_path=DB_PATH)
+    try:
+        reasoning = get_reasoning_port(force_offline=force_offline)
+        offline = OfflineReasoningAdapter()
+        payment = MockPaymentAdapter()
+        try:
+            state = run_invoice(path, _RoutingSource(), ledger, reasoning, offline, payment)
+        except PortError as exc:
+            console.print(f"[bold red]Pipeline error on {path}: {exc}[/bold red]")
+            return EXIT_ERROR
+        _render_result(path, state)
+        _write_report(state)
+        assert state.approval_decision is not None
+        return EXIT_CODES[state.approval_decision.decision]
+    finally:
+        ledger.close()
+
+
+def _run_all(force_offline: bool) -> int:
+    invoice_dir = Path("data/invoices")
+    files = sorted(p for p in invoice_dir.iterdir() if p.suffix.lower() in _INVOICE_SUFFIXES)
+
+    summary = Table(title="Batch Summary")
+    summary.add_column("File")
+    summary.add_column("Invoice #")
+    summary.add_column("Decision")
+    summary.add_column("Findings")
+
+    had_error = False
+    ledger = InventoryLedgerMCPClient(db_path=DB_PATH)
+    try:
+        reasoning = get_reasoning_port(force_offline=force_offline)
+        offline = OfflineReasoningAdapter()
+        payment = MockPaymentAdapter()
+        for f in files:
+            try:
+                state = run_invoice(str(f), _RoutingSource(), ledger, reasoning, offline, payment)
+            except PortError as exc:
+                console.print(f"[bold red]Pipeline error on {f}: {exc}[/bold red]")
+                had_error = True
+                continue
+            _render_result(str(f), state)
+            _write_report(state)
+            assert state.invoice is not None and state.approval_decision is not None
+            color = {"approve": "green", "reject": "red", "escalate_to_human": "yellow"}[
+                state.approval_decision.decision
+            ]
+            summary.add_row(
+                f.name,
+                state.invoice.invoice_number,
+                f"[{color}]{state.approval_decision.decision}[/{color}]",
+                str(len(state.findings)),
+            )
+    finally:
+        ledger.close()
+
+    console.print(summary)
+    return EXIT_ERROR if had_error else 0
+
+
+def _resolve(invoice_number: str, decision: Decision) -> int:
+    ledger = InventoryLedgerMCPClient(db_path=DB_PATH)
+    try:
+        record = ledger.get_invoice_record(invoice_number)
+        if record is None:
+            console.print(f"[bold red]No ledger record found for {invoice_number}[/bold red]")
+            return EXIT_ERROR
+        if record.get("paid"):
+            console.print(f"[yellow]{invoice_number} is already paid -- nothing to resolve.[/yellow]")
+            return 0
+
+        snapshot_raw = record.get("escalated_snapshot")
+        if not snapshot_raw:
+            console.print(f"[bold red]No escalation snapshot found for {invoice_number}[/bold red]")
+            return EXIT_ERROR
+        invoice = Invoice.model_validate_json(snapshot_raw)
+
+        payment = MockPaymentAdapter()
+        rationale = f"Resolved via --resolve: human decision = {decision}"
+        ledger.record_decision(invoice_number, decision, rationale, record.get("round", 1) or 1)
+
+        if decision == "approve":
+            payment.pay(
+                invoice.invoice_number,
+                invoice.vendor_parsed or invoice.vendor_raw,
+                invoice.amount,
+            )
+            line_items = [
+                {"item_name": li.matched_item, "quantity": li.quantity}
+                for li in invoice.line_items
+                if li.matched_item
+            ]
+            result = ledger.finalize_payment(invoice_number, line_items)
+            ledger.append_audit_log(invoice_number, "payment_finalized", f"paid={result.paid} reason={result.reason}")
+            console.print(f"[green]Resolved {invoice_number} -> approved and paid.[/green]")
+            return 0
+
+        ledger.append_audit_log(invoice_number, "resolved_rejected", rationale)
+        console.print(f"[red]Resolved {invoice_number} -> rejected.[/red]")
+        return 1
+    finally:
+        ledger.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Galatiq invoice processing pipeline")
+    parser.add_argument("--invoice_path", help="Path to a single invoice file")
+    parser.add_argument("--all", action="store_true", help="Process every file in data/invoices/")
+    parser.add_argument("--offline", action="store_true", help="Force the offline rules-only reasoning adapter")
+    parser.add_argument("--resolve", metavar="INVOICE_NUMBER", help="Resolve a previously escalated invoice")
+    parser.add_argument(
+        "--decision", choices=["approve", "reject"], help="Human decision for --resolve (required with --resolve)"
+    )
+    args = parser.parse_args()
+
+    _setup_logging()
+    _ensure_db()
+
+    if args.resolve:
+        if not args.decision:
+            console.print("[bold red]--resolve requires --decision=approve|reject[/bold red]")
+            return EXIT_ERROR
+        return _resolve(args.resolve, args.decision)
+
+    if args.all:
+        return _run_all(args.offline)
+
+    if args.invoice_path:
+        return _run_one(args.invoice_path, args.offline)
+
+    console.print("[bold red]Specify --invoice_path, --all, or --resolve. See --help.[/bold red]")
+    return EXIT_ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())
