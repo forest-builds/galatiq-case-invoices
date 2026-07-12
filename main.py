@@ -5,6 +5,7 @@
     python main.py --all
     python main.py --invoice_path=... --offline
     python main.py --resolve=INV-1014 --decision=approve
+    python main.py --escalation-report
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from adapters.parsers import parse_invoice
 from adapters.payment import MockPaymentAdapter
 from adapters.reasoning import get_reasoning_port
 from adapters.reasoning.offline import OfflineReasoningAdapter
+from core.analysis import build_escalation_report
 from core.domain import Decision, GraphState, Invoice
 from core.errors import PortError
 from core.graph import run_invoice
@@ -179,6 +181,45 @@ def _run_all(force_offline: bool) -> int:
     return EXIT_ERROR if had_error else 0
 
 
+def _escalation_report() -> int:
+    """Offline, human-reviewed summary of past escalations and their
+    resolutions (AD-analysis: descriptive only, never fed back into
+    Approval/QA decisioning -- see core/analysis.py)."""
+    ledger = InventoryLedgerMCPClient(db_path=DB_PATH)
+    try:
+        report = build_escalation_report(ledger.get_escalation_history())
+
+        summary = (
+            f"Ever escalated: {report.total_ever_escalated}\n"
+            f"Pending: {report.pending_count}\n"
+            f"Resolved: {report.resolved_count} "
+            f"(approved={report.resolved_approved}, rejected={report.resolved_rejected})"
+        )
+        console.print(Panel(summary, title="Escalation Report", border_style="cyan"))
+
+        if report.cause_breakdown:
+            causes = Table(title="Escalation Causes (finding categories named in rationale)")
+            causes.add_column("Category")
+            causes.add_column("Count")
+            for category, count in report.cause_breakdown.items():
+                causes.add_row(category, str(count))
+            console.print(causes)
+
+        if report.records:
+            detail = Table(title="Escalations")
+            detail.add_column("Invoice #")
+            detail.add_column("Status")
+            detail.add_column("Human Decision")
+            detail.add_column("Causes")
+            for r in report.records:
+                detail.add_row(r.invoice_number, r.status, r.human_decision or "-", ", ".join(r.causes) or "-")
+            console.print(detail)
+
+        return 0
+    finally:
+        ledger.close()
+
+
 def _resolve(invoice_number: str, decision: Decision) -> int:
     ledger = InventoryLedgerMCPClient(db_path=DB_PATH)
     try:
@@ -195,6 +236,22 @@ def _resolve(invoice_number: str, decision: Decision) -> int:
             console.print(f"[bold red]No escalation snapshot found for {invoice_number}[/bold red]")
             return EXIT_ERROR
         invoice = Invoice.model_validate_json(snapshot_raw)
+
+        # Preserve the pre-resolution decision/rationale/round before
+        # record_decision overwrites the ledger row below -- otherwise the
+        # original escalation cause is lost forever once a human resolves
+        # it, and --escalation-report has nothing to recover it from.
+        ledger.append_audit_log(
+            invoice_number,
+            "pre_resolution_state",
+            json.dumps(
+                {
+                    "decision": record.get("decision"),
+                    "rationale": record.get("rationale"),
+                    "round": record.get("round"),
+                }
+            ),
+        )
 
         payment = MockPaymentAdapter()
         rationale = f"Resolved via --resolve: human decision = {decision}"
@@ -232,10 +289,19 @@ def main() -> int:
     parser.add_argument(
         "--decision", choices=["approve", "reject"], help="Human decision for --resolve (required with --resolve)"
     )
+    parser.add_argument(
+        "--escalation-report",
+        action="store_true",
+        dest="escalation_report",
+        help="Print a summary of past escalations and their human resolutions",
+    )
     args = parser.parse_args()
 
     _setup_logging()
     _ensure_db()
+
+    if args.escalation_report:
+        return _escalation_report()
 
     if args.resolve:
         if not args.decision:
@@ -249,7 +315,9 @@ def main() -> int:
     if args.invoice_path:
         return _run_one(args.invoice_path, args.offline)
 
-    console.print("[bold red]Specify --invoice_path, --all, or --resolve. See --help.[/bold red]")
+    console.print(
+        "[bold red]Specify --invoice_path, --all, --resolve, or --escalation-report. See --help.[/bold red]"
+    )
     return EXIT_ERROR
 
 
