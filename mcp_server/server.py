@@ -2,12 +2,13 @@
 sqlite3 connection to the invoice/inventory database -- no other code in
 this repo touches the DB directly.
 
-Exposes exactly 6 tools over stdio transport: the 5 pinned by AD-4
+Exposes exactly 7 tools over stdio transport: the 5 pinned by AD-4
 (check_stock, is_duplicate_invoice, record_decision, finalize_payment,
-append_audit_log) plus a 6th, read-only get_invoice_record tool -- a
-documented deviation anticipated by core.ports.InventoryLedgerPort's
-docstring, needed so `main.py --resolve` can look up an escalated
-invoice's ledger row + audit snapshot without re-running the pipeline.
+append_audit_log) plus a 6th, read-only get_invoice_record tool and a 7th,
+read-only list_pending_escalations tool -- documented deviations
+anticipated by core.ports.InventoryLedgerPort's docstrings, needed so
+`main.py --resolve`/`--inbox` can look up and list escalated invoices
+without re-running the pipeline.
 
 Every query is parameterized with sqlite3 `?` placeholders -- zero
 string-formatted SQL anywhere in this file. This is a hard security
@@ -219,6 +220,34 @@ def get_invoice_record(invoice_number: str) -> dict | None:
     snap_row = snap_cur.fetchone()
     record["escalated_snapshot"] = snap_row[0] if snap_row is not None else None
     return record
+
+
+@mcp.tool()
+def list_pending_escalations() -> list[dict]:
+    """Read-only, non-AD-4-listed 7th tool (documented deviation, see
+    core.ports.InventoryLedgerPort.list_pending_escalations). Every
+    invoice_ledger row still at decision='escalate_to_human' with paid=0,
+    oldest first -- the set of invoices awaiting a human `--resolve` call.
+    """
+    conn = _get_conn()
+    cur = conn.execute(
+        """
+        SELECT invoice_number, rationale, round, created_at, updated_at
+        FROM invoice_ledger
+        WHERE decision = 'escalate_to_human' AND paid = 0
+        ORDER BY created_at ASC
+        """
+    )
+    return [
+        {
+            "invoice_number": row[0],
+            "rationale": row[1],
+            "round": row[2],
+            "created_at": row[3],
+            "updated_at": row[4],
+        }
+        for row in cur.fetchall()
+    ]
 
 
 if __name__ == "__main__":
