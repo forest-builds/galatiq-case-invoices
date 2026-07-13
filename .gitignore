@@ -46,3 +46,10 @@ _bmad/
 
 # Personal reference material, not part of the submission (repo goes public).
 docs/fde_jd.pdf
+
+# Obsidian local workspace state (keep vault notes + shared .obsidian config)
+vault/.obsidian/workspace.json
+vault/.obsidian/workspace-mobile.json
+vault/.obsidian/cache/
+vault/.obsidian/plugins/
+vault/.trash/

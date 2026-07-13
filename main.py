@@ -4,6 +4,7 @@
     python main.py --invoice_path=data/invoices/invoice_1001.txt
     python main.py --all
     python main.py --invoice_path=... --offline
+    python main.py --inbox
     python main.py --resolve=INV-1014 --decision=approve
     python main.py --escalation-report
 """
@@ -220,6 +221,31 @@ def _escalation_report() -> int:
         ledger.close()
 
 
+def _inbox() -> int:
+    ledger = InventoryLedgerMCPClient(db_path=DB_PATH)
+    try:
+        records = ledger.list_pending_escalations()
+        if not records:
+            console.print("[green]No pending escalations.[/green]")
+            return 0
+
+        table = Table(title="Pending Escalations")
+        table.add_column("Invoice #")
+        table.add_column("Round")
+        table.add_column("Escalated At")
+        table.add_column("Rationale")
+        for r in records:
+            table.add_row(r["invoice_number"], str(r["round"]), r["created_at"], r["rationale"] or "")
+        console.print(table)
+        console.print(
+            f"[yellow]{len(records)} invoice(s) awaiting resolution -- "
+            "run --resolve=<invoice_number> --decision=approve|reject[/yellow]"
+        )
+        return 0
+    finally:
+        ledger.close()
+
+
 def _resolve(invoice_number: str, decision: Decision) -> int:
     ledger = InventoryLedgerMCPClient(db_path=DB_PATH)
     try:
@@ -285,6 +311,9 @@ def main() -> int:
     parser.add_argument("--invoice_path", help="Path to a single invoice file")
     parser.add_argument("--all", action="store_true", help="Process every file in data/invoices/")
     parser.add_argument("--offline", action="store_true", help="Force the offline rules-only reasoning adapter")
+    parser.add_argument(
+        "--inbox", action="store_true", help="List invoices currently escalated and awaiting --resolve"
+    )
     parser.add_argument("--resolve", metavar="INVOICE_NUMBER", help="Resolve a previously escalated invoice")
     parser.add_argument(
         "--decision", choices=["approve", "reject"], help="Human decision for --resolve (required with --resolve)"
@@ -303,6 +332,9 @@ def main() -> int:
     if args.escalation_report:
         return _escalation_report()
 
+    if args.inbox:
+        return _inbox()
+
     if args.resolve:
         if not args.decision:
             console.print("[bold red]--resolve requires --decision=approve|reject[/bold red]")
@@ -316,7 +348,7 @@ def main() -> int:
         return _run_one(args.invoice_path, args.offline)
 
     console.print(
-        "[bold red]Specify --invoice_path, --all, --resolve, or --escalation-report. See --help.[/bold red]"
+        "[bold red]Specify --invoice_path, --all, --inbox, --resolve, or --escalation-report. See --help.[/bold red]"
     )
     return EXIT_ERROR
 

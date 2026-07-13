@@ -84,8 +84,17 @@ class InventoryLedgerPort(ABC):
         added -- see the implementation report."""
 
     @abstractmethod
-    def get_escalation_history(self) -> list[dict]:
+    def list_pending_escalations(self) -> list[dict]:
         """Further deviation from AD-4's pinned tool list (a 7th, read-only
+        tool, following the same precedent as get_invoice_record): every
+        invoice_ledger row still sitting at decision='escalate_to_human'
+        with paid=0, oldest first. Backs `main.py --inbox`, which lists
+        invoices awaiting a human `--resolve` call without requiring the
+        operator to already know the invoice number."""
+
+    @abstractmethod
+    def get_escalation_history(self) -> list[dict]:
+        """Further deviation from AD-4's pinned tool list (an 8th, read-only
         tool, following the same precedent as get_invoice_record): one row
         per invoice that has ever been escalated (a 'escalated_snapshot'
         audit_log entry exists for it), carrying the ledger's current state
