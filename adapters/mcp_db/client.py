@@ -236,6 +236,12 @@ class InventoryLedgerMCPClient(InventoryLedgerPort):
             raise InventoryLedgerError(f"Malformed get_invoice_record response: {data!r}")
         return data
 
+    def get_escalation_history(self) -> list[dict]:
+        data = self._call_tool("get_escalation_history", {})
+        if not isinstance(data, list):
+            raise InventoryLedgerError(f"Malformed get_escalation_history response: {data!r}")
+        return data
+
     def list_pending_escalations(self) -> list[dict]:
         data = self._call_tool("list_pending_escalations", {})
         if not isinstance(data, list):

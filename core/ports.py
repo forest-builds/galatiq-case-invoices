@@ -92,6 +92,21 @@ class InventoryLedgerPort(ABC):
         invoices awaiting a human `--resolve` call without requiring the
         operator to already know the invoice number."""
 
+    @abstractmethod
+    def get_escalation_history(self) -> list[dict]:
+        """Further deviation from AD-4's pinned tool list (an 8th, read-only
+        tool, following the same precedent as get_invoice_record): one row
+        per invoice that has ever been escalated (a 'escalated_snapshot'
+        audit_log entry exists for it), carrying the ledger's current state
+        plus -- if the invoice has since been resolved via
+        `main.py --resolve` -- the pre-resolution decision/rationale/round
+        captured just before `record_decision` overwrote it (event
+        'pre_resolution_state'), so the original escalation cause survives
+        resolution. Backs `main.py --escalation-report`; see
+        core/analysis.py for the pure aggregation built on top of this
+        data. This is purely descriptive -- it never feeds back into
+        Approval/QA decisioning."""
+
 
 class QAVerdict(BaseModel):
     """Not a spine-pinned entity -- an internal detail of how the QA agent

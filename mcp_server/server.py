@@ -2,13 +2,14 @@
 sqlite3 connection to the invoice/inventory database -- no other code in
 this repo touches the DB directly.
 
-Exposes exactly 7 tools over stdio transport: the 5 pinned by AD-4
+Exposes exactly 8 tools over stdio transport: the 5 pinned by AD-4
 (check_stock, is_duplicate_invoice, record_decision, finalize_payment,
-append_audit_log) plus a 6th, read-only get_invoice_record tool and a 7th,
-read-only list_pending_escalations tool -- documented deviations
-anticipated by core.ports.InventoryLedgerPort's docstrings, needed so
-`main.py --resolve`/`--inbox` can look up and list escalated invoices
-without re-running the pipeline.
+append_audit_log) plus a 6th, read-only get_invoice_record tool, a 7th,
+read-only list_pending_escalations tool, and an 8th, read-only
+get_escalation_history tool -- documented deviations anticipated by
+core.ports.InventoryLedgerPort's docstrings, needed so `main.py --resolve`
+/ `--inbox` / `--escalation-report` can look up, list, and analyze
+escalated invoices without re-running the pipeline.
 
 Every query is parameterized with sqlite3 `?` placeholders -- zero
 string-formatted SQL anywhere in this file. This is a hard security
@@ -245,6 +246,52 @@ def list_pending_escalations() -> list[dict]:
             "round": row[2],
             "created_at": row[3],
             "updated_at": row[4],
+        }
+        for row in cur.fetchall()
+    ]
+
+
+@mcp.tool()
+def get_escalation_history() -> list[dict]:
+    """Read-only, non-AD-4-listed 8th tool (documented deviation, see
+    core.ports.InventoryLedgerPort.get_escalation_history). One row per
+    invoice_ledger row with an 'escalated_snapshot' audit_log entry (i.e.
+    was escalated at least once), carrying current ledger state plus the
+    most recent 'pre_resolution_state' audit_log entry -- present only if
+    the invoice has since been resolved via --resolve -- so the original
+    escalation cause is recoverable even after the ledger row's rationale
+    is overwritten with the human's decision.
+    """
+    conn = _get_conn()
+    cur = conn.execute(
+        """
+        SELECT
+            l.invoice_number, l.decision, l.rationale, l.round,
+            l.paid, l.created_at, l.updated_at,
+            (
+                SELECT detail FROM audit_log
+                WHERE invoice_number = l.invoice_number AND event = ?
+                ORDER BY id DESC LIMIT 1
+            ) AS pre_resolution_state
+        FROM invoice_ledger l
+        WHERE EXISTS (
+            SELECT 1 FROM audit_log a
+            WHERE a.invoice_number = l.invoice_number AND a.event = ?
+        )
+        ORDER BY l.created_at ASC
+        """,
+        ("pre_resolution_state", ESCALATED_SNAPSHOT_EVENT),
+    )
+    return [
+        {
+            "invoice_number": row[0],
+            "decision": row[1],
+            "rationale": row[2],
+            "round": row[3],
+            "paid": bool(row[4]),
+            "created_at": row[5],
+            "updated_at": row[6],
+            "pre_resolution_state": row[7],
         }
         for row in cur.fetchall()
     ]
