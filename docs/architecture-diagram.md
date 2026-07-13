@@ -90,12 +90,12 @@ flowchart TB
 | `backend/main.py` | Composition root implementation; selects adapters, runs invoices, writes reports, and handles human resolution. |
 | `backend/core/` | Domain models, ports, five agent nodes, and LangGraph orchestration. Contains business behavior without direct infrastructure access. |
 | `backend/adapters/` | Invoice parsers, Grok/offline reasoning, MCP database client, and mock payment implementations. |
-| `backend/mcp_server/` | Local stdio MCP server exposing six typed inventory, ledger, and audit tools. It is the runtime database boundary. |
+| `backend/mcp_server/` | Local stdio MCP server exposing eight typed inventory, ledger, and audit tools. It is the runtime database boundary. |
 | `backend/db/` | Idempotent SQLite schema and seed data used by the MCP server. |
 | `frontend/` | FastAPI web driving adapter plus React UI. |
 | `data/invoices/` | Versioned input fixtures in the formats the ingestion adapter must handle. |
 | `tests/` | Pipeline, policy, parser, MCP, repair-loop, idempotency, and OCR verification. |
-| `docs/` | Human-facing architecture, product flow, notes, and task documentation. |
+| `docs/` | Evaluator-facing architecture, product flow, and short production notes. Working memory lives in `vault/`. |
 | `reports/` | Generated per-invoice JSON results; runtime output, not source code. |
 | `_bmad-output/` | Planning and implementation artifacts; design history, not application runtime. |
 | `pyproject.toml` / `uv.lock` | Python dependencies, tool configuration, and reproducible environment lock. |

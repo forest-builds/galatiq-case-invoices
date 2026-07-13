@@ -26,7 +26,14 @@ CATALOG: dict[str, Decimal] = {
     "FakeItem": Decimal("1000.00"),
 }
 
-_FRAUD_KEYWORDS = ("urgent", "immediately", "wire transfer", "penalt")
+# Match substring (a stem, so "penalt" catches penalty/penalties) -> the
+# word shown to a human, so findings never surface a truncated stem.
+_FRAUD_KEYWORDS = {
+    "urgent": "urgent",
+    "immediately": "immediately",
+    "wire transfer": "wire transfer",
+    "penalt": "penalty",
+}
 
 _MATH_TOLERANCE = Decimal("0.01")
 _PRICE_DEVIATION_THRESHOLD = Decimal("0.10")
@@ -272,7 +279,7 @@ def _currency_findings(invoice: Invoice) -> list[Finding]:
 def _fraud_findings(invoice: Invoice) -> list[Finding]:
     findings = []
     blob = " ".join([invoice.vendor_raw, *invoice.raw_extraction_notes]).lower()
-    hit_keywords = [k for k in _FRAUD_KEYWORDS if k in blob]
+    hit_keywords = [label for stem, label in _FRAUD_KEYWORDS.items() if stem in blob]
     if hit_keywords:
         findings.append(
             Finding(

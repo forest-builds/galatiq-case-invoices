@@ -293,6 +293,7 @@ You may be one of several agents working this case. Be a good collaborator:
 | `README.md` | Case brief (top) + candidate implementation notes (bottom) |
 | `docs/architecture-diagram.md` | Ports/adapters picture |
 | `docs/product-flow.md` | Agent journey |
+| `docs/prod-notes.md` | Short evaluator-facing production gaps |
 | `_bmad-output/.../ARCHITECTURE-SPINE.md` | Source of truth for code invariants |
 | `_bmad-output/implementation-artifacts/spec-invoice-pipeline.md` | Build contract |
 

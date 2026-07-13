@@ -20,6 +20,7 @@ export default function App() {
   const [results, setResults] = useState({}); // filename -> last run result
   const [running, setRunning] = useState(false);
   const [runningAll, setRunningAll] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [batch, setBatch] = useState(null);
   const [inbox, setInbox] = useState([]);
   const [report, setReport] = useState(null);
@@ -119,6 +120,38 @@ export default function App() {
     setTab("pipeline");
   }, []);
 
+  const uploadInvoice = useCallback(
+    async (file) => {
+      setUploading(true);
+      try {
+        const row = await api.upload(file);
+        await refreshInvoices();
+        selectInvoice(row.filename);
+        notify("success", `Added ${row.filename} — ready to run.`);
+      } catch (e) {
+        notify("error", `Upload failed: ${e.message}`);
+      } finally {
+        setUploading(false);
+      }
+    },
+    [notify, refreshInvoices, selectInvoice]
+  );
+
+  const resetDemo = useCallback(async () => {
+    try {
+      await api.reset();
+      setResults({});
+      setBatch(null);
+      setSelected(null);
+      setTab("pipeline");
+      refreshInvoices();
+      refreshInbox();
+      notify("info", "Demo reset to a fresh start.");
+    } catch (e) {
+      notify("error", `Reset failed: ${e.message}`);
+    }
+  }, [notify, refreshInvoices, refreshInbox]);
+
   const liveAvailable = Boolean(status?.live_available);
   const tabs = batch ? [...TABS.slice(0, 1), { key: "batch", label: "Batch" }, ...TABS.slice(1)] : TABS;
 
@@ -129,7 +162,7 @@ export default function App() {
           <div className="brand-mark" aria-hidden="true">G</div>
           <div>
             <div className="brand-name">Galatiq Invoice Pipeline</div>
-            <div className="brand-sub">5 agents &middot; maker&ndash;checker &middot; fail-closed</div>
+            <div className="brand-sub">Every payment is checked twice before money moves.</div>
           </div>
         </div>
 
@@ -158,9 +191,12 @@ export default function App() {
             </div>
           ) : (
             <span className="mode-pill">
-              <span className="dot dot-offline" /> Offline &middot; deterministic
+              <span className="dot dot-offline" /> Offline
             </span>
           )}
+          <button className="reset-link" onClick={resetDemo} title="Reset the demo to a fresh start">
+            Reset demo
+          </button>
         </div>
       </header>
 
@@ -172,6 +208,8 @@ export default function App() {
           onRunAll={runAll}
           runningAll={runningAll}
           disabled={running || runningAll}
+          onUpload={uploadInvoice}
+          uploading={uploading}
         />
         <main className="main">
           {tab === "pipeline" && (

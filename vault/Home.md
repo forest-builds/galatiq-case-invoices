@@ -51,4 +51,4 @@ If Graph view shows orphans piling up, densify links before adding more files.
 
 ---
 
-Last seeded: 2026-07-12 · Week [[2026-W28]] · GitNexus wired 2026-07-12 evening
+Last audited: 2026-07-13 · Latest synthesis [[2026-W28]] · GitNexus wired 2026-07-12 evening

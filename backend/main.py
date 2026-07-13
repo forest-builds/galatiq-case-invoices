@@ -18,6 +18,7 @@ import os
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
 from rich.console import Console
 from rich.logging import RichHandler
 from rich.panel import Panel
@@ -33,16 +34,23 @@ from backend.core.domain import Decision, GraphState, Invoice
 from backend.core.errors import PortError
 from backend.core.graph import run_invoice
 from backend.core.ports import InvoiceSourcePort
-from backend.db.seed import seed
+from backend.db.seed import REPO_ROOT, resolve_db_path, seed
+
+# Pick up XAI_API_KEY (and anything else) from a .env file at the repo root
+# if one exists, without ever overriding a real environment variable that's
+# already set. This is the one place every entrypoint funnels through --
+# the CLI directly, and the web UI via `frontend.service`'s `from main
+# import ...` -- so one load_dotenv() call here covers both.
+load_dotenv(REPO_ROOT / ".env")
 
 console = Console()
 
 EXIT_CODES: dict[str, int] = {"approve": 0, "reject": 1, "escalate_to_human": 2}
 EXIT_ERROR = 3
 
-DB_PATH = os.environ.get("INVOICE_DB_PATH", "inventory.db")
-REPORTS_DIR = Path("reports")
-LOG_FILE = Path(os.environ.get("LOG_FILE", "logs/pipeline.jsonl"))
+DB_PATH = resolve_db_path()
+REPORTS_DIR = REPO_ROOT / "reports"
+LOG_FILE = Path(os.environ.get("LOG_FILE", str(REPO_ROOT / "logs" / "pipeline.jsonl")))
 
 
 class _JsonLinesFormatter(logging.Formatter):

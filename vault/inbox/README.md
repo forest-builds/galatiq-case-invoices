@@ -11,7 +11,7 @@ tags: [inbox, system]
 
 Do not create alternate dump folders (Rule 2).
 
-After filing, agents update [[Home]] graph neighbors and today's [[2026-07-12|daily note]].
+After filing, agents update [[Home]] graph neighbors and today's daily note.
 
 ## Links
 

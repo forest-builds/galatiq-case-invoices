@@ -1,24 +1,68 @@
 import { useEffect, useState } from "react";
-import { DecisionChip, SeverityChip, StatusChip } from "./Badges.jsx";
+import { api } from "../api.js";
+import {
+  DecisionChip,
+  StatusChip,
+  SeverityChip,
+  FindingLabel,
+  decisionSentence,
+  decisionShort,
+} from "./Badges.jsx";
+import { normalizeInvoiceId, formatAmount } from "../format.js";
+import { AGENTS } from "../agents.jsx";
 
 const STAGES = [
-  { key: "ingestion", title: "Ingestion", sub: "deterministic parse" },
-  { key: "validation", title: "Validation", sub: "facts, not opinions" },
-  { key: "approval", title: "Approval", sub: "drafts the decision" },
-  { key: "qa_critic", title: "QA / Critic", sub: "adversarial checker" },
-  { key: "finalize", title: "Payment", sub: "idempotent, fail-closed" },
+  { key: "ingestion", title: "Ingestion", sub: "Read the invoice" },
+  { key: "validation", title: "Validation", sub: "Check the facts" },
+  { key: "approval", title: "Approval", sub: "Decide" },
+  { key: "qa_critic", title: "QA / Critic", sub: "Double-check" },
+  { key: "finalize", title: "Payment", sub: "Pay or hold" },
 ];
 
-const AGENT_BLURBS = {
-  ingestion: "Extracts structured data from any of 6 formats. Content sniff beats file extension; unknown payloads are quarantined, never crash.",
-  validation: "Every finding is computed by plain Python — stock, duplicates, math, currency, fraud signals. The LLM never does arithmetic.",
-  approval: "Reasons over the findings and drafts approve / reject / escalate with a written rationale.",
-  qa_critic: "A second agent adversarially reviews the draft. It can only tighten or send back — never loosen. Maker–checker, applied to agents.",
-  finalize: "Approved invoices are paid exactly once (idempotency key = invoice number). Everything else is logged and blocked.",
-};
+// The deeper explanation, collected in one place instead of on every card.
+const HOW_IT_WORKS = [
+  { title: "Read the invoice", text: "Pulls the numbers out of the invoice, whatever the file format. Files it can't read are set aside instead of crashing the run." },
+  { title: "Check the facts", text: "Checks stock, duplicate payments, totals, currency, and fraud signals with plain code. The math is never left to the AI." },
+  { title: "Decide", text: "Weighs what was found and recommends pay, reject, or hold — with a written reason." },
+  { title: "Double-check", text: "A second reviewer that can make a decision stricter, never looser. A serious problem can never be waved through." },
+  { title: "Pay or hold", text: "Pays an approved invoice once and only once. Everything else is held or blocked, and written to the log." },
+];
 
 function eventsFor(result, agent) {
   return (result?.trace || []).filter((e) => e.agent === agent).map((e) => e.update);
+}
+
+// The physical goods on the invoice, shown as chips — the items are what a
+// manufacturer actually cares about.
+function ItemChips({ items }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <div className="item-chips">
+      {items.map((li, i) => {
+        const name = li.matched_item || li.raw_name || li.item_name || "item";
+        const qty = li.quantity;
+        return (
+          <span className="item-chip" key={i}>
+            {name}
+            {qty != null && <b>×{qty}</b>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function OutcomeBanner({ decision }) {
+  // One canonical line — the decision + a plain sentence. The *why* lives in
+  // the findings table below, so we don't repeat the raw rationale here.
+  return (
+    <div className={`outcome outcome-${decision}`}>
+      <div className="outcome-head">
+        <DecisionChip decision={decision} />
+        <span className="outcome-sentence">{decisionSentence(decision)}</span>
+      </div>
+    </div>
+  );
 }
 
 function IngestionBody({ result }) {
@@ -27,28 +71,22 @@ function IngestionBody({ result }) {
   const inv = last.invoice || {};
   const raw = last.raw_extraction || {};
   const repairs = result.repair_rounds || 0;
+  const items = inv.line_items || [];
   return (
     <>
       {repairs > 0 && (
-        <div className="loop-note">
-          Repair loop &times;{repairs} &mdash; Validation named the unresolved field(s); Ingestion got one
-          targeted retry each.
-        </div>
+        <div className="loop-note">Re-read {repairs} time{repairs === 1 ? "" : "s"} to fill in missing fields.</div>
       )}
       <dl className="kv">
-        <div><dt>Invoice #</dt><dd>{inv.invoice_number || "—"}</dd></div>
+        <div><dt>Invoice #</dt><dd>{normalizeInvoiceId(inv.invoice_number) || "—"}</dd></div>
         <div><dt>Vendor</dt><dd>{inv.vendor_parsed || inv.vendor_raw || "—"}</dd></div>
-        <div>
-          <dt>Amount</dt>
-          <dd className="num">{inv.amount ? `${inv.amount.value} ${inv.amount.currency}` : "—"}</dd>
-        </div>
+        <div><dt>Amount</dt><dd className="num">{formatAmount(inv.amount) || "—"}</dd></div>
         <div><dt>Due date</dt><dd>{inv.due_date_parsed || inv.due_date_raw || "—"}</dd></div>
-        <div><dt>Format</dt><dd>{raw.source_format || "—"}</dd></div>
-        <div><dt>Line items</dt><dd className="num">{(inv.line_items || []).length}</dd></div>
       </dl>
+      <ItemChips items={items} />
       {(inv.raw_extraction_notes || []).length > 0 && (
         <details className="fine">
-          <summary>{inv.raw_extraction_notes.length} extraction note(s)</summary>
+          <summary>{inv.raw_extraction_notes.length} note(s) from reading the file</summary>
           <ul>{inv.raw_extraction_notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
         </details>
       )}
@@ -64,21 +102,21 @@ function ValidationBody({ result }) {
     <>
       {bounces.map((b, i) => (
         <div className="loop-note" key={i}>
-          Bounced back to Ingestion &mdash; unresolvable: {(b.repair_targets || []).join(", ")}
+          Sent back to re-read — still missing: {(b.repair_targets || []).join(", ")}
         </div>
       ))}
       {findings.length === 0 ? (
-        <div className="clean-note">No findings &mdash; clean invoice.</div>
+        <div className="clean-note">Nothing wrong — clean invoice.</div>
       ) : (
         <table className="findings">
           <thead>
-            <tr><th>Severity</th><th>Category</th><th>Detail</th></tr>
+            <tr><th>Severity</th><th>What we found</th><th>Detail</th></tr>
           </thead>
           <tbody>
             {findings.map((f, i) => (
               <tr key={i}>
                 <td><SeverityChip severity={f.severity} /></td>
-                <td className="cat">{f.category}</td>
+                <td className="cat"><FindingLabel category={f.category} /></td>
                 <td>{f.message}</td>
               </tr>
             ))}
@@ -94,90 +132,48 @@ function ApprovalBody({ result }) {
     .map((u) => u.approval_decision)
     .filter(Boolean);
   const last = drafts[drafts.length - 1];
-  if (!last) return <div className="clean-note">No draft recorded.</div>;
+  if (!last) return <div className="clean-note">No decision recorded.</div>;
   return (
     <>
       {drafts.length > 1 && (
-        <div className="loop-note">{drafts.length} drafts &mdash; QA sent earlier one(s) back for revision.</div>
+        <div className="loop-note">Revised {drafts.length - 1} time(s) after a second look.</div>
       )}
       <div className="decision-row">
         <DecisionChip decision={last.decision} />
-        <span className="fine">draft, round {last.round}</span>
+        <span className="fine">{decisionSentence(last.decision)}</span>
       </div>
-      <p className="rationale">{last.rationale}</p>
     </>
   );
 }
 
 function QABody({ result }) {
   const events = eventsFor(result, "qa_critic");
-  const revisions = events.filter((u) => u.critique_note && u.stage === "approval");
   const finals = events.filter((u) => u.approval_decision);
   const final = finals[finals.length - 1];
   const drafts = eventsFor(result, "approval").map((u) => u.approval_decision).filter(Boolean);
   const lastDraft = drafts[drafts.length - 1];
 
-  let verdict = null;
-  if (final && lastDraft) {
-    verdict =
-      final.approval_decision.decision === lastDraft.decision
-        ? { label: "Concurred with Approval's draft", tone: "good" }
-        : {
-            label: `Tightened: ${lastDraft.decision.replace(/_/g, " ")} → ${final.approval_decision.decision.replace(/_/g, " ")}`,
-            tone: "warn",
-          };
-  }
-  return (
-    <>
-      {revisions.map((r, i) => (
-        <div className="loop-note" key={i}>
-          Revision requested: {r.critique_note?.required_change}
-        </div>
-      ))}
-      {verdict && <div className={`verdict verdict-${verdict.tone}`}>{verdict.label}</div>}
-      {final && (
-        <div className="decision-row">
-          <DecisionChip decision={final.approval_decision.decision} />
-          <span className="fine">
-            final{result.qa_revisions > 0 ? ` · after ${result.qa_revisions} revision round(s)` : ""}
-          </span>
-        </div>
-      )}
-      <p className="fine">
-        Tighten-only by contract: QA can turn approve into escalate, or escalate into reject — never the
-        reverse. A CRITICAL finding can never be silently auto-approved.
-      </p>
-    </>
-  );
+  if (!final || !lastDraft) return <div className="clean-note">No review recorded.</div>;
+
+  const finalDecision = final.approval_decision.decision;
+  const agreed = finalDecision === lastDraft.decision;
+  const verdict = agreed
+    ? { label: "Agreed with the decision.", tone: "good" }
+    : { label: `Made it stricter: ${decisionShort(lastDraft.decision)} → ${decisionShort(finalDecision)}.`, tone: "warn" };
+
+  return <div className={`verdict verdict-${verdict.tone}`}>{verdict.label}</div>;
 }
 
 function PaymentBody({ result }) {
   const inv = result.invoice || {};
   if (result.stage === "paid") {
-    return (
-      <>
-        <div className="verdict verdict-good">Paid {inv.amount} to {inv.vendor}</div>
-        <p className="fine">
-          Idempotency key <code>{inv.invoice_number}</code> &mdash; a retry returns the original result
-          instead of paying twice. Ledger + stock updated in one atomic transaction.
-        </p>
-      </>
-    );
+    const amount = formatAmount(inv.amount);
+    return <div className="verdict verdict-good">{amount ? `Paid ${amount}` : "Paid"}</div>;
   }
   if (result.stage === "escalated") {
-    return (
-      <>
-        <div className="verdict verdict-warn">Payment blocked &mdash; escalated to a human</div>
-        <p className="fine">Waiting in the Inbox for an approve / reject resolution.</p>
-      </>
-    );
+    return <div className="verdict verdict-warn">Held for review</div>;
   }
-  return (
-    <>
-      <div className="verdict verdict-bad">Payment blocked &mdash; rejected</div>
-      <p className="fine">Rejection and rationale written to the audit log. No money moved.</p>
-    </>
-  );
+  return <div className="verdict verdict-bad">Rejected — no payment made.</div>;
 }
 
 const BODIES = {
@@ -193,26 +189,36 @@ function StageRail({ result, running, revealed }) {
     <div className="rail">
       {STAGES.map((stage, i) => {
         const Body = BODIES[stage.key];
-        const state = running ? "running" : result && i < revealed ? "done" : "pending";
+        const agent = AGENTS[stage.key];
+        // The active node while running is the one about to be revealed.
+        const state = result && i < revealed ? "done" : running && i === revealed ? "running" : "pending";
+        const last = i === STAGES.length - 1;
         return (
-          <div className={`stage-wrap`} key={stage.key}>
-            <section className={`stage stage-${state}`} aria-label={stage.title}>
+          <div
+            className={`step step-${state} ${last ? "step-last" : ""}`}
+            key={stage.key}
+            style={{ "--agent": agent.color }}
+          >
+            <div className="step-spine">
+              <span className="step-node" aria-hidden="true">
+                {state === "done" ? <agent.Icon /> : <span className="step-n">{i + 1}</span>}
+              </span>
+              {!last && <span className="step-line" />}
+            </div>
+            <section className="stage" aria-label={stage.title}>
               <header className="stage-head">
-                <span className="stage-n">{i + 1}</span>
                 <div>
                   <h3>{stage.title}</h3>
                   <div className="stage-sub">{stage.sub}</div>
                 </div>
+                {stage.key === "qa_critic" && <span className="check-tag">checks the decision</span>}
               </header>
-              <div className="stage-body">
-                {state === "done" && result ? (
+              {state === "done" && result && (
+                <div className="stage-body">
                   <Body result={result} />
-                ) : (
-                  <p className="stage-blurb">{AGENT_BLURBS[stage.key]}</p>
-                )}
-              </div>
+                </div>
+              )}
             </section>
-            {i < STAGES.length - 1 && <div className={`rail-arrow ${state === "done" ? "lit" : ""}`}>→</div>}
           </div>
         );
       })}
@@ -220,8 +226,61 @@ function StageRail({ result, running, revealed }) {
   );
 }
 
+function StoredSummary({ stored }) {
+  const inv = stored.invoice || {};
+  const findings = stored.findings || [];
+  return (
+    <>
+      <dl className="kv">
+        <div><dt>Invoice #</dt><dd>{normalizeInvoiceId(stored.invoice_number) || "—"}</dd></div>
+        <div><dt>Vendor</dt><dd>{inv.vendor || "—"}</dd></div>
+        <div><dt>Amount</dt><dd className="num">{formatAmount(inv.amount) || "—"}</dd></div>
+        <div><dt>Status</dt><dd><StatusChip status={stored.status} /></dd></div>
+      </dl>
+      <ItemChips items={inv.line_items} />
+      {findings.length > 0 && (
+        <table className="findings">
+          <thead>
+            <tr><th>Severity</th><th>What we found</th><th>Detail</th></tr>
+          </thead>
+          <tbody>
+            {findings.map((f, i) => (
+              <tr key={i}>
+                <td><SeverityChip severity={f.severity} /></td>
+                <td className="cat"><FindingLabel category={f.category} /></td>
+                <td>{f.message}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
 export default function PipelineView({ invoice, result, running, liveMode, onRun }) {
   const [revealed, setRevealed] = useState(0);
+  const [stored, setStored] = useState(null);
+
+  // Fetch the stored outcome for an already-processed invoice so we show what
+  // happened instead of a blank "hit Run" state. Endpoint is being built in
+  // parallel, so treat any failure / {processed:false} as "no stored outcome".
+  useEffect(() => {
+    setStored(null);
+    if (!invoice || invoice.status === "unprocessed" || result) return;
+    let cancelled = false;
+    api
+      .result(invoice.filename)
+      .then((r) => {
+        if (!cancelled) setStored(r && r.processed ? r : null);
+      })
+      .catch(() => {
+        if (!cancelled) setStored(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [invoice, result]);
 
   useEffect(() => {
     if (!result) {
@@ -241,19 +300,29 @@ export default function PipelineView({ invoice, result, running, liveMode, onRun
   if (!invoice) {
     return (
       <div className="empty">
-        <h2>Trace an invoice through five agents</h2>
+        <h2>See how an invoice gets handled</h2>
         <p>
-          Pick an invoice on the left, hit <strong>Run</strong>, and watch it move through
-          Ingestion &rarr; Validation &rarr; Approval &rarr; QA/Critic &rarr; Payment. Facts are computed
-          deterministically; the LLM only makes the judgment call &mdash; and a second agent checks it.
+          Pick an invoice on the left and hit <strong>Run</strong>. You'll watch it move through five
+          steps and end with a clear answer: pay, hold, or reject.
         </p>
+        <details className="how-it-works">
+          <summary>How this works</summary>
+          <ol className="how-list">
+            {HOW_IT_WORKS.map((s, i) => (
+              <li key={i}><strong>{s.title}.</strong> {s.text}</li>
+            ))}
+          </ol>
+        </details>
         <StageRail result={null} running={false} revealed={0} />
         <p className="fine">
-          Or use <strong>Run all</strong> to batch-process every fixture and see the summary.
+          Or use <strong>Run all</strong> to handle every invoice at once.
         </p>
       </div>
     );
   }
+
+  const showStored = !result && Boolean(stored);
+  const alreadyProcessed = invoice.status !== "unprocessed";
 
   return (
     <div className="pipeline">
@@ -261,39 +330,40 @@ export default function PipelineView({ invoice, result, running, liveMode, onRun
         <div className="run-info">
           <h2>{invoice.filename}</h2>
           <div className="run-meta">
-            {invoice.invoice_number && <span className="num">{invoice.invoice_number}</span>}
-            <StatusChip status={invoice.status} quarantined={invoice.quarantined} />
-            {result && (
-              <span className="fine">
-                {result.mode} · {result.duration_ms} ms · exit {result.exit_code}
-              </span>
+            {invoice.invoice_number && (
+              <span className="num">{normalizeInvoiceId(invoice.invoice_number)}</span>
             )}
+            <StatusChip status={invoice.status} quarantined={invoice.quarantined} />
+            {result && <span className="fine">{result.mode} · {result.duration_ms} ms</span>}
           </div>
         </div>
-        <button className="btn btn-primary" onClick={onRun} disabled={running}>
+        <button
+          className={`btn ${showStored ? "btn-secondary" : "btn-primary"}`}
+          onClick={onRun}
+          disabled={running}
+        >
           {running ? <span className="spinner" aria-hidden="true" /> : null}
-          {running ? "Running…" : `Run ${liveMode ? "(live Grok)" : "(offline)"}`}
+          {running ? "Running…" : showStored ? "Re-run" : `Run ${liveMode ? "(live Grok)" : "(offline)"}`}
         </button>
       </div>
 
-      {invoice.status === "paid" && !running && (
-        <div className="hint-banner">
-          This invoice is already in the ledger as paid &mdash; running it again will flag
-          DUPLICATE_INVOICE and block a second payment. That&rsquo;s the point.
-        </div>
-      )}
+      {result && <OutcomeBanner decision={result.decision} />}
+      {showStored && <OutcomeBanner decision={stored.decision} />}
 
-      <StageRail result={result} running={running} revealed={revealed} />
-
-      {result && revealed >= STAGES.length && (
-        <div className={`outcome outcome-${result.decision}`}>
-          <DecisionChip decision={result.decision} />
-          <p>{result.rationale}</p>
-        </div>
-      )}
-
-      {!result && !running && (
-        <p className="fine center">No run yet for this file &mdash; hit Run to see the agent-by-agent trace.</p>
+      {showStored ? (
+        <StoredSummary stored={stored} />
+      ) : (
+        <>
+          {alreadyProcessed && !result && !running && (
+            <div className="hint-banner">
+              This invoice was already handled. Running it again processes it from scratch.
+            </div>
+          )}
+          <StageRail result={result} running={running} revealed={revealed} />
+          {!result && !running && (
+            <p className="fine center">No run yet — hit Run to watch it move through the five steps.</p>
+          )}
+        </>
       )}
     </div>
   );

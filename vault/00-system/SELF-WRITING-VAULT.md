@@ -4,7 +4,7 @@ This vault is a **working archive**, not a guilt warehouse. Agents (Claude, Grok
 
 ## 1. Voice beats keyboard
 
-Notes that require typing don't get made. Dumps (voice transcript, one-liner, paste) go into [[inbox]]. Filing is the agent's job.
+Notes that require typing don't get made. Dumps (voice transcript, one-liner, paste) go into `inbox/`. Filing is the agent's job.
 
 ## 2. One inlet, many outlets
 

@@ -1,4 +1,5 @@
 import { DecisionChip } from "./Badges.jsx";
+import { normalizeInvoiceId } from "../format.js";
 
 export default function BatchView({ batch, onSelect }) {
   const rows = batch?.rows || [];
@@ -40,7 +41,7 @@ export default function BatchView({ batch, onSelect }) {
                   {row.filename}
                 </button>
               </td>
-              <td className="num">{row.invoice_number || "-"}</td>
+              <td className="num">{normalizeInvoiceId(row.invoice_number) || "-"}</td>
               <td><DecisionChip decision={row.decision} /></td>
               <td className="num">{row.findings_count}</td>
               <td className="num">{row.exit_code}</td>

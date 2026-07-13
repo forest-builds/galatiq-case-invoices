@@ -1,3 +1,6 @@
+import { friendlyCategory } from "./Badges.jsx";
+import { normalizeInvoiceId } from "../format.js";
+
 export default function ReportView({ report }) {
   if (!report) {
     return (
@@ -34,7 +37,7 @@ export default function ReportView({ report }) {
             <ul className="cause-list">
               {causes.map(([category, count]) => (
                 <li key={category}>
-                  <span>{category}</span>
+                  <span>{friendlyCategory(category)}</span>
                   <strong>{count}</strong>
                 </li>
               ))}
@@ -51,7 +54,7 @@ export default function ReportView({ report }) {
             <tbody>
               {records.map((r) => (
                 <tr key={r.invoice_number}>
-                  <td className="num">{r.invoice_number}</td>
+                  <td className="num">{normalizeInvoiceId(r.invoice_number)}</td>
                   <td>{r.status}</td>
                   <td>{r.human_decision || "-"}</td>
                 </tr>

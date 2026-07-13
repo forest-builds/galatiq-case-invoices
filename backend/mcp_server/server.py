@@ -29,13 +29,13 @@ from pathlib import Path
 # Allow `python mcp_server/server.py` to be run directly (as a subprocess
 # spawned by adapters/mcp_db/client.py) while still importing `db.seed` as
 # a package -- add the repo root to sys.path before that import.
-_REPO_ROOT = Path(__file__).resolve().parent.parent
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 
-from backend.db.seed import seed  # noqa: E402
+from backend.db.seed import resolve_db_path, seed  # noqa: E402
 
 ESCALATED_SNAPSHOT_EVENT = "escalated_snapshot"
 
@@ -45,7 +45,7 @@ _conn: sqlite3.Connection | None = None
 
 
 def _db_path() -> str:
-    return os.environ.get("INVOICE_DB_PATH", "inventory.db")
+    return resolve_db_path()
 
 
 def _get_conn() -> sqlite3.Connection:

@@ -7,6 +7,8 @@ status: active
 
 Working multi-agent invoice pipeline for the Galatiq assessment. Repo is the deliverable; this note is the **living project node**.
 
+Builder: [[Forest Coon]].
+
 ## One-line thesis
 
 Automating a broken process is not enough — fix [[Segregation of Duties]] so money never moves on one unchecked judgment. See [[Maker Checker Agents]].
@@ -53,7 +55,7 @@ Hexagonal: `backend/core/` + ports; adapters under `backend/adapters/` for parse
 - [[Invoice Intake]]  
 - [[Maker Checker Agents]]  
 - [[Build Efficiency Tracking]]  
-- Daily: [[2026-07-12]]  
+- Daily: [[2026-07-13]]
 - Week: [[2026-W28]]  
 - Raw origin: `inbox/raw/2026-07-10-thoughts-unfiltered.md`  
 

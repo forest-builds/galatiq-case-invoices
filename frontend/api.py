@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -65,6 +65,19 @@ def invoices() -> list[dict]:
     return service.list_invoices()
 
 
+@app.post("/api/upload")
+async def upload(file: UploadFile = File(...)) -> dict:
+    """Add a new invoice from the UI. Saved to data/uploads/ (never
+    data/invoices/, which is the fixed case sample set) and immediately
+    visible to /api/invoices, /api/run, and /api/run-all -- same code
+    path as every sample fixture, just a different source directory."""
+    content = await file.read()
+    try:
+        return service.save_upload(file.filename or "", content)
+    except service.UploadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/run")
 def run(req: RunRequest) -> dict:
     try:
@@ -82,6 +95,19 @@ def run_all(req: RunAllRequest | None = None) -> dict:
 @app.get("/api/inbox")
 def inbox() -> list[dict]:
     return service.pending_escalations()
+
+
+@app.get("/api/result")
+def result(filename: str) -> dict:
+    """Stored outcome for an already-processed invoice, without re-running
+    the pipeline. Returns {"processed": false} if it was never processed."""
+    return service.stored_result(filename)
+
+
+@app.post("/api/reset")
+def reset() -> dict:
+    """Wipe the ledger back to the fresh seeded state (for the demo)."""
+    return service.reset_demo()
 
 
 @app.post("/api/resolve")

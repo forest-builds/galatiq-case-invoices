@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from pathlib import Path
 
-DEFAULT_DB_PATH = "inventory.db"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DB_PATH = str(REPO_ROOT / "inventory.db")
 
 _SEED_INVENTORY = [
     ("WidgetA", 15, 250.00),

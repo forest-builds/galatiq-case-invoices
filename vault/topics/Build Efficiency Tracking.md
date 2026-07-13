@@ -15,11 +15,11 @@ Track **time and cost of the build** (Grok · Claude · Codex · human) to see i
 - $ tool/API (rough)  
 - Rework / thrash %  
 
-See also original capture: `docs/todo.md` and session discussion.
+See also session discussion and [[Galatiq Case]] open loops.
 
 ## Status `#open`
 
-Not implemented as a formal log yet. Candidate: `docs/build-efficiency.md` session log + weekly rollup into [[2026-W28]] style notes.
+Not implemented as a formal log yet. Candidate: lightweight daily session bullets plus weekly rollup into synthesis notes.
 
 ## Links
 

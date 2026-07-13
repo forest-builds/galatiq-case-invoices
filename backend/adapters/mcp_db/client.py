@@ -40,8 +40,8 @@ from backend.core.domain import CheckStockResult, PaymentResult
 from backend.core.errors import InventoryLedgerError
 from backend.core.ports import InventoryLedgerPort
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-_DEFAULT_SERVER_SCRIPT = _REPO_ROOT / "mcp_server" / "server.py"
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+_DEFAULT_SERVER_SCRIPT = _REPO_ROOT / "backend" / "mcp_server" / "server.py"
 
 _DEFAULT_TIMEOUT_SECONDS = 30.0
 

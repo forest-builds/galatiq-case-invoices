@@ -10,7 +10,7 @@ Structural knowledge graph of **this repo’s code** (calls, clusters, execution
 
 | Graph | Holds | Query with |
 |-------|--------|------------|
-| [[Home\|Obsidian vault]] | Why, decisions, open loops, weekly synthesis | Read notes / `[[wikilinks]]` |
+| [[Home|Obsidian vault]] | Why, decisions, open loops, weekly synthesis | Read notes / wikilinks |
 | **GitNexus** | What calls what, blast radius, processes | MCP `impact`, `context`, `query`, CLI |
 
 ## Status (this machine)

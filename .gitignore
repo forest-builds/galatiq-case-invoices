@@ -49,6 +49,10 @@ inventory.db
 *.db-shm
 reports/
 
+# Invoices added at runtime through the web UI's upload control -- never
+# the fixed case sample set in data/invoices/, which stays untouched.
+data/uploads/
+
 # Local logs and temporary files
 *.log
 *.log.*
