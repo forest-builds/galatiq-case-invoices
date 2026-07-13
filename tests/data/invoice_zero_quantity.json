@@ -1,0 +1,12 @@
+{
+  "invoice_number": "INV-ZEROQTY-1",
+  "vendor": {"name": "Ghost Quantities Co."},
+  "date": "2026-01-20",
+  "due_date": "2026-02-20",
+  "line_items": [
+    {"item": "WidgetA", "quantity": 0, "unit_price": 250.00, "amount": 0.00}
+  ],
+  "subtotal": 0.00,
+  "total": 250.00,
+  "currency": "USD"
+}

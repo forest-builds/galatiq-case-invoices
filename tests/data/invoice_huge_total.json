@@ -1,0 +1,12 @@
+{
+  "invoice_number": "INV-HUGE-1",
+  "vendor": {"name": "Decimal Overflow Traders"},
+  "date": "2026-01-20",
+  "due_date": "2026-02-20",
+  "line_items": [
+    {"item": "WidgetA", "quantity": 2, "unit_price": 250.00, "amount": 500.00}
+  ],
+  "subtotal": 500.00,
+  "total": 999999999999999.99,
+  "currency": "USD"
+}

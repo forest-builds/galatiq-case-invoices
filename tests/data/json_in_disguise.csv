@@ -1,0 +1,12 @@
+{
+  "invoice_number": "INV-DISGUISE-1",
+  "vendor": {"name": "Sniff Test Partners"},
+  "date": "2026-01-20",
+  "due_date": "2026-02-20",
+  "line_items": [
+    {"item": "WidgetA", "quantity": 1, "unit_price": 250.00, "amount": 250.00}
+  ],
+  "subtotal": 250.00,
+  "total": 250.00,
+  "currency": "USD"
+}

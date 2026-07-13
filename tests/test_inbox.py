@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from adapters.mcp_db import InventoryLedgerMCPClient
-from db.seed import seed
+from backend.adapters.mcp_db import InventoryLedgerMCPClient
+from backend.db.seed import seed
 
 
 @pytest.fixture

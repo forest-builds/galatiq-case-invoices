@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<envelope>
+  <payload>
+    <invoice_number>INV-NEST-1</invoice_number>
+    <vendor>Deeply Nested BV</vendor>
+    <items>
+      <row name="WidgetA" quantity="2" unit_price="250.00"/>
+    </items>
+    <total>500.00</total>
+  </payload>
+</envelope>

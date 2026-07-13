@@ -14,17 +14,17 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
-from adapters.parsers import parse_invoice
-from adapters.parsers._detect import detect_format
-from adapters.parsers import pdf as pdf_mod
-from adapters.parsers.pdf import OCR_USED_PREFIX, SOURCE_UNREADABLE_NO_TEXT
-from adapters.mcp_db import InventoryLedgerMCPClient
-from adapters.payment import MockPaymentAdapter
-from adapters.reasoning.offline import OfflineReasoningAdapter
-from core.agents.ingestion import build_invoice_from_raw
-from core.graph import run_invoice
-from core.ports import InvoiceSourcePort
-from db.seed import seed
+from backend.adapters.parsers import parse_invoice
+from backend.adapters.parsers._detect import detect_format
+from backend.adapters.parsers import pdf as pdf_mod
+from backend.adapters.parsers.pdf import OCR_USED_PREFIX, SOURCE_UNREADABLE_NO_TEXT
+from backend.adapters.mcp_db import InventoryLedgerMCPClient
+from backend.adapters.payment import MockPaymentAdapter
+from backend.adapters.reasoning.offline import OfflineReasoningAdapter
+from backend.core.agents.ingestion import build_invoice_from_raw
+from backend.core.graph import run_invoice
+from backend.core.ports import InvoiceSourcePort
+from backend.db.seed import seed
 
 INVOICE_DIR = Path("data/invoices")
 

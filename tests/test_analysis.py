@@ -9,11 +9,11 @@ from decimal import Decimal
 
 import pytest
 
-import main as main_module
-from adapters.mcp_db import InventoryLedgerMCPClient
-from core.analysis import build_escalation_report
-from core.domain import Amount, Invoice
-from db.seed import seed
+import backend.main as main_module
+from backend.adapters.mcp_db import InventoryLedgerMCPClient
+from backend.core.analysis import build_escalation_report
+from backend.core.domain import Amount, Invoice
+from backend.db.seed import seed
 
 # ---------------------------------------------------------------------------
 # Pure aggregation (no DB)

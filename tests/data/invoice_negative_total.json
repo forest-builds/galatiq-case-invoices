@@ -1,0 +1,12 @@
+{
+  "invoice_number": "INV-NEG-1",
+  "vendor": {"name": "Refund Vector LLC"},
+  "date": "2026-01-20",
+  "due_date": "2026-02-20",
+  "line_items": [
+    {"item": "WidgetA", "quantity": 1, "unit_price": -500.00, "amount": -500.00}
+  ],
+  "subtotal": -500.00,
+  "total": -500.00,
+  "currency": "USD"
+}

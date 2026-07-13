@@ -13,19 +13,19 @@ from pathlib import Path
 
 import pytest
 
-from adapters.mcp_db import InventoryLedgerMCPClient
-from adapters.parsers import parse_invoice
-from adapters.payment import MockPaymentAdapter
-from adapters.reasoning.offline import OfflineReasoningAdapter
-from core.agents.ingestion import build_invoice_from_raw
-from core.agents.qa_critic import make_qa_node
-from core.agents.validation import make_validation_node
-from core.domain import Amount, ApprovalDecision, Finding, GraphState, Invoice
-from core.ports import InvoiceSourcePort, QAVerdict, ReasoningPort
-from db.seed import seed
+from backend.adapters.mcp_db import InventoryLedgerMCPClient
+from backend.adapters.parsers import parse_invoice
+from backend.adapters.payment import MockPaymentAdapter
+from backend.adapters.reasoning.offline import OfflineReasoningAdapter
+from backend.core.agents.ingestion import build_invoice_from_raw
+from backend.core.agents.qa_critic import make_qa_node
+from backend.core.agents.validation import make_validation_node
+from backend.core.domain import Amount, ApprovalDecision, Finding, GraphState, Invoice
+from backend.core.ports import InvoiceSourcePort, QAVerdict, ReasoningPort
+from backend.db.seed import seed
 from tests.fixtures.expected_outcomes import EXPECTED_OUTCOMES
 
-from core.graph import run_invoice
+from backend.core.graph import run_invoice
 
 INVOICE_DIR = Path("data/invoices")
 _INVOICE_SUFFIXES = {".txt", ".csv", ".json", ".xml", ".pdf", ".xlsx", ".xlsm"}
@@ -244,7 +244,7 @@ class _StubSource(InvoiceSourcePort):
     might mangle (a stray reference number glued onto the vendor field)."""
 
     def parse(self, path: str):
-        from core.domain import RawExtraction, RawLineItem
+        from backend.core.domain import RawExtraction, RawLineItem
 
         return RawExtraction(
             invoice_number="TEST-VERIFY",
@@ -265,7 +265,7 @@ def test_ingestion_repair_round_actually_changes_the_result(offline):
     repair round naming 'vendor': verify_field actually resolves it to a
     cleaner value, proving the retry does real work instead of silently
     reproducing the first pass."""
-    from core.agents.ingestion import make_ingestion_node
+    from backend.core.agents.ingestion import make_ingestion_node
 
     node = make_ingestion_node(_StubSource(), offline, offline)
 

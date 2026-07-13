@@ -1,0 +1,13 @@
+{
+  "invoice_number": "INV-STRTYPES-1",
+  "vendor": {"name": "Stringly Typed Corp"},
+  "date": "2026-01-20",
+  "due_date": "2026-02-20",
+  "line_items": [
+    {"item": "WidgetA", "quantity": "2", "unit_price": "250.00", "amount": "500.00"}
+  ],
+  "subtotal": "500.00",
+  "tax_amount": "0.00",
+  "total": "500.00",
+  "currency": "USD"
+}

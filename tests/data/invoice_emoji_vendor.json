@@ -1,0 +1,16 @@
+{
+  "invoice_number": "INV-EMOJI-1",
+  "vendor": {
+    "name": "Müller & Søn 🚀 Gadgets 株式会社",
+    "address": "1 Unicode Way"
+  },
+  "date": "2026-01-20",
+  "due_date": "2026-02-20",
+  "line_items": [
+    {"item": "WidgetA", "quantity": 2, "unit_price": 250.00, "amount": 500.00}
+  ],
+  "subtotal": 500.00,
+  "tax_amount": 0.00,
+  "total": 500.00,
+  "currency": "USD"
+}

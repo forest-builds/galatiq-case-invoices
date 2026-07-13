@@ -1,0 +1,12 @@
+{
+  "invoice_number": "INV-ZEROTOT-1",
+  "vendor": {"name": "Nothing For Free Ltd."},
+  "date": "2026-01-20",
+  "due_date": "2026-02-20",
+  "line_items": [
+    {"item": "WidgetA", "quantity": 1, "unit_price": 0.00, "amount": 0.00}
+  ],
+  "subtotal": 0.00,
+  "total": 0.00,
+  "currency": "USD"
+}

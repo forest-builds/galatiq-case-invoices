@@ -1,0 +1,11 @@
+﻿field,value
+invoice_number,INV-BOM-1
+vendor,Windows Export GmbH
+date,2026-01-20
+due_date,2026-02-20
+item,WidgetA
+quantity,2
+unit_price,250.00
+subtotal,500.00
+tax,0.00
+total,500.00

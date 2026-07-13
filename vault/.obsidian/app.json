@@ -1,0 +1,13 @@
+{
+  "alwaysUpdateLinks": true,
+  "newFileLocation": "folder",
+  "newFileFolderPath": "inbox",
+  "attachmentFolderPath": "inbox/raw",
+  "showUnsupportedFiles": true,
+  "defaultViewMode": "source",
+  "promptDelete": true,
+  "readableLineLength": true,
+  "strictLineBreaks": false,
+  "showFrontmatter": true,
+  "useMarkdownLinks": false
+}

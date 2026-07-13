@@ -7,7 +7,7 @@ flowchart TB
     USER["Operator / reviewer"]
     CLI["CLI entry: main.py<br/>--invoice_path · --all · --offline · --resolve"]
 
-    subgraph Core["core/ — hexagonal application core"]
+    subgraph Core["backend/core/ — hexagonal application core"]
         direction TB
         DOM["Domain and graph state<br/>Invoice · LineItem · Finding · ApprovalDecision"]
 
@@ -24,14 +24,14 @@ flowchart TB
         Graph -.reads / writes.-> DOM
     end
 
-    subgraph Ports["core/ports.py — boundaries owned by the core"]
+    subgraph Ports["backend/core/ports.py — boundaries owned by the core"]
         SOURCE[["InvoiceSourcePort"]]
         LEDGER[["InventoryLedgerPort"]]
         REASON[["ReasoningPort"]]
         PAYMENT[["PaymentPort<br/>invoice # = idempotency key"]]
     end
 
-    subgraph Adapters["adapters/ — swappable implementations"]
+    subgraph Adapters["backend/adapters/ — swappable implementations"]
         PARSERS["Format routing + parsers<br/>PDF / OCR · CSV · JSON · XML · TXT · XLSX"]
         MCPCLIENT["MCP ledger client<br/>sync-to-async bridge"]
         GROK["Grok reasoning adapter"]
@@ -42,8 +42,8 @@ flowchart TB
     subgraph Infrastructure["Local and external infrastructure"]
         FILES[("data/invoices/<br/>sample inputs")]
         TESS["Tesseract<br/>optional OCR binary"]
-        MCPSERVER["mcp_server/<br/>local stdio tool server"]
-        SEED["db/seed.py<br/>schema + inventory seed"]
+        MCPSERVER["backend/mcp_server/<br/>local stdio tool server"]
+        SEED["backend/db/seed.py<br/>schema + inventory seed"]
         SQLITE[("inventory.db<br/>inventory · ledger · audit log")]
         XAI["xAI Grok API<br/>optional online service"]
     end
@@ -86,11 +86,13 @@ flowchart TB
 
 | Path | Responsibility |
 |---|---|
-| `main.py` | Composition root and CLI; selects adapters, runs invoices, writes reports, and handles human resolution. |
-| `core/` | Domain models, ports, five agent nodes, and LangGraph orchestration. Contains business behavior without direct infrastructure access. |
-| `adapters/` | Invoice parsers, Grok/offline reasoning, MCP database client, and mock payment implementations. |
-| `mcp_server/` | Local stdio MCP server exposing six typed inventory, ledger, and audit tools. It is the runtime database boundary. |
-| `db/` | Idempotent SQLite schema and seed data used by the MCP server. |
+| `main.py` | Public CLI compatibility shim. |
+| `backend/main.py` | Composition root implementation; selects adapters, runs invoices, writes reports, and handles human resolution. |
+| `backend/core/` | Domain models, ports, five agent nodes, and LangGraph orchestration. Contains business behavior without direct infrastructure access. |
+| `backend/adapters/` | Invoice parsers, Grok/offline reasoning, MCP database client, and mock payment implementations. |
+| `backend/mcp_server/` | Local stdio MCP server exposing six typed inventory, ledger, and audit tools. It is the runtime database boundary. |
+| `backend/db/` | Idempotent SQLite schema and seed data used by the MCP server. |
+| `frontend/` | FastAPI web driving adapter plus React UI. |
 | `data/invoices/` | Versioned input fixtures in the formats the ingestion adapter must handle. |
 | `tests/` | Pipeline, policy, parser, MCP, repair-loop, idempotency, and OCR verification. |
 | `docs/` | Human-facing architecture, product flow, notes, and task documentation. |
@@ -102,7 +104,7 @@ flowchart TB
 
 - Core agent nodes call ports; they do not import parsers, SQLite, MCP, Grok, Tesseract, or payment implementations.
 - Validation computes factual findings deterministically. Grok is limited to targeted ingestion repair and Approval/QA reasoning, with deterministic fallback.
-- The MCP server is the only runtime component that opens `inventory.db`; `db/seed.py` owns schema creation and seed data.
+- The MCP server is the only runtime component that opens `inventory.db`; `backend/db/seed.py` owns schema creation and seed data.
 - Payment idempotency has two layers: `PaymentPort` requires provider-side deduplication by invoice number, while the MCP transaction atomically marks the ledger paid and decrements inventory. This makes retries safe if either side completes before the other.
 - Escalation ends the current graph run. A human later resolves it through a separate `main.py --resolve` invocation.
 - Tesseract is optional. If native PDF text and OCR are unavailable, the parser marks the source unreadable and the pipeline fails closed.
