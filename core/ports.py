@@ -83,6 +83,15 @@ class InventoryLedgerPort(ABC):
         re-running the pipeline. Documented explicitly rather than silently
         added -- see the implementation report."""
 
+    @abstractmethod
+    def list_pending_escalations(self) -> list[dict]:
+        """Further deviation from AD-4's pinned tool list (a 7th, read-only
+        tool, following the same precedent as get_invoice_record): every
+        invoice_ledger row still sitting at decision='escalate_to_human'
+        with paid=0, oldest first. Backs `main.py --inbox`, which lists
+        invoices awaiting a human `--resolve` call without requiring the
+        operator to already know the invoice number."""
+
 
 class QAVerdict(BaseModel):
     """Not a spine-pinned entity -- an internal detail of how the QA agent
