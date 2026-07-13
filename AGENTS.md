@@ -18,6 +18,8 @@ Prefer a working, testable prototype over slides or over-architecture.
 
 The project’s **second brain** lives in **`vault/`**. Open that folder as an Obsidian vault (File → Open vault). Notes use `[[wikilinks]]`; Graph view is the pulse.
 
+Full ops: `vault/00-system/AGENT-PROTOCOL.md`. Full rules: `vault/00-system/SELF-WRITING-VAULT.md`.
+
 ### Session start (mandatory for non-trivial work)
 
 Read, in order:
@@ -32,8 +34,6 @@ Then act as if you already know open loops and last decisions — do not burn th
 
 ### Self-Writing Vault (8 rules) — summary
 
-Full text: `vault/00-system/SELF-WRITING-VAULT.md`.
-
 1. **Voice beats keyboard** — dumps beat perfect notes.  
 2. **One inlet** — only `vault/inbox/` for raw captures.  
 3. **Morning = agent** — on `file inbox` / `morning pass` / `vault digest`: file inbox → link graph → daily digest.  
@@ -43,16 +43,75 @@ Full text: `vault/00-system/SELF-WRITING-VAULT.md`.
 7. **Context every session** — this section + vault load above.  
 8. **Graph is the pulse** — densify links if orphans accumulate.
 
+### Folder map (where things go)
+
+| Path | Role | Agent may |
+|------|------|-----------|
+| `vault/inbox/` | Only human dump inlet | Read; mark filed; don’t delete without ask |
+| `vault/inbox/raw/` | Sacred unedited layer | **Read only — never mutate** |
+| `vault/processed/` | Cleaned rewrites of raw | Create / edit |
+| `vault/topics/` | Concept nodes | Create / edit (prefer update over duplicate) |
+| `vault/projects/` | Active work (esp. `Galatiq Case.md`) | Create / edit |
+| `vault/people/` | Humans / stakeholders | Create / edit |
+| `vault/daily/` | Session digests `YYYY-MM-DD.md` | Create / edit |
+| `vault/weekly-synthesis/` | Sunday re-read `YYYY-Www.md` | Create / edit |
+| `vault/00-system/` | Protocol + templates | Edit only when improving protocol (rare) |
+| `vault/Home.md` | MOC / foundation | Update when structure or active nodes change |
+
 ### When to write into the vault
 
 | Event | Action |
 |-------|--------|
-| Non-trivial product/architecture decision | Update `projects/Galatiq Case.md` and/or a `topics/` note with links |
+| Non-trivial product/architecture decision | Update `projects/Galatiq Case.md` and/or a `topics/` note with `[[links]]` |
 | Human dump / voice / paste | User drops into `inbox/` (or `inbox/raw/`); agent files on request |
-| End of meaningful session | Bullet on today’s `daily/` note |
-| Weekend / ask | `weekly-synthesis/` |
+| End of meaningful session | Bullet on today’s `daily/YYYY-MM-DD.md` |
+| Inbox triggers (`file inbox`, `morning pass`, `vault digest`) | File inbox → densify links → daily digest |
+| Weekend / `weekly synthesis` | Write `weekly-synthesis/YYYY-Www.md` |
+| Build cost/time process notes | Update `topics/Build Efficiency Tracking.md` |
 
-Do **not** paste large code into the vault; link repo paths in backticks instead.
+Do **not** paste large code into the vault; link repo paths in backticks (e.g. `` `backend/core/agents/validation.py` ``). Never put secrets in vault notes.
+
+### How to update the vault (agent checklist)
+
+Use this whenever you make a non-trivial decision or close a meaningful session. Prefer **editing an existing note** over spawning a near-duplicate.
+
+1. **Pick the right note**
+   - Project thesis / open loops / recent decisions → `vault/projects/Galatiq Case.md`
+   - Cross-cutting concept → matching file under `vault/topics/`
+   - Session trail → `vault/daily/YYYY-MM-DD.md` (create if missing)
+   - Raw human dump → leave `inbox/raw/` untouched; rewrite meaning into `processed/` + topics/projects
+
+2. **Write short, linked prose**
+   - Bullet decisions and open loops; no essay dumps of source code
+   - Every new or filed note needs **≥3** `[[wikilinks]]` **and** a foundation link to `[[Home]]`, `[[Galatiq Case]]`, or a core topic
+   - Keep frontmatter tags if the note already has them (`tags:`, `status:`, `date:`)
+
+3. **Inbox filing pass** (triggers: `file inbox`, `morning pass`, `vault digest`)
+   - For each new file under `inbox/` (not already filed):
+     - `inbox/raw/*` → **copy meaning** into `processed/` + `topics/`/`projects/`; never edit raw
+     - other inbox captures → file into `topics/` | `projects/` | `people/`
+     - ensure ≥3 wikilinks + foundation link
+     - append a bullet under `## Filed today` (or `## Session log`) on today’s daily note
+     - non-raw captures: add a one-line `filed → path` footer
+
+4. **Daily digest** (end of meaningful session)
+   - Path: `vault/daily/YYYY-MM-DD.md`
+   - Add 1–5 bullets: what changed, decisions, open loops left
+   - Link at least `[[Home]]` and `[[Galatiq Case]]`
+
+5. **Weekly synthesis** (weekend / on ask)
+   - Path: `vault/weekly-synthesis/YYYY-Www.md`
+   - Themes, contradictions, half-promises, graph pulse, next-week focus
+   - Link `[[Home]]` and `[[Galatiq Case]]`
+
+6. **Graph hygiene**
+   - If you create a new topic/project note, also add it under the right section of `vault/Home.md`
+   - Orphans = warehouse mode; densify links before adding more files
+
+7. **Definition of done for vault-touching work**
+   - Decision is findable from `[[Galatiq Case]]` or a topic within one hop
+   - Today’s daily has a bullet if the session mattered
+   - No secrets; no large code blocks; no edits under `inbox/raw/`
 
 ## Code knowledge graph (GitNexus) — structural awareness
 
@@ -234,8 +293,6 @@ You may be one of several agents working this case. Be a good collaborator:
 | `README.md` | Case brief (top) + candidate implementation notes (bottom) |
 | `docs/architecture-diagram.md` | Ports/adapters picture |
 | `docs/product-flow.md` | Agent journey |
-| `docs/thoughts.md` | Legacy; canonical raw is `vault/inbox/raw/` |
-| `docs/todo.md` | Legacy process capture → vault `Build Efficiency Tracking` |
 | `_bmad-output/.../ARCHITECTURE-SPINE.md` | Source of truth for code invariants |
 | `_bmad-output/implementation-artifacts/spec-invoice-pipeline.md` | Build contract |
 
