@@ -66,7 +66,7 @@ ui: ## Start the web dashboard at http://localhost:8000 with a fresh demo ledger
 	uv run uvicorn frontend.api:app --host 127.0.0.1 --port 8000
 
 check: ## Run all the automated checks (code style + full test suite), same as CI
-	uv run ruff check backend/core/ backend/adapters/ backend/mcp_server/ backend/db/ backend/main.py frontend/ main.py tests/
+	uv run ruff check backend/core/ backend/adapters/ backend/mcp_server/ backend/db/ frontend/ main.py tests/
 	uv run pytest tests/ -v
 
 clean: ## Delete generated files (database, reports, logs, caches) to start fresh

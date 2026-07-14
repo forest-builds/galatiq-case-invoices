@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 
-import backend.main as main_module
+import main as main_module
 from backend.adapters.mcp_db import InventoryLedgerMCPClient
 from backend.core.analysis import build_escalation_report
 from backend.core.domain import Amount, Invoice

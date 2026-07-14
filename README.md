@@ -2,9 +2,9 @@
 
 ## Submission
 
-Below you can find **Forest Coon's Galatiq case assessment.** My goal with this was to demonstrate not only how a multi-agentic approach can resolve the core problem of handling messy invoices, but how advanced agentic coding techniques paired with understanding the core problem can provide an advanced solution for a customer within a short time period, ready for iteration.
+Below you can find **Forest Coon's Galatiq case assessment.** My goal was to demonstrate not only how a multi-agent system can solve the core problem of handling messy invoices, but also how advanced agentic coding techniques, paired with a strong understanding of the business problem, can produce a customer-ready solution within a short period of time.
 
-The PoC runs locally without an API key and supports multiple invoice formats, batch processing, human-in-the-loop checkpoints and resolutions, an audit trail, cli-only verification, a minimal react frontend to pair with a FastAPI backend, and the segregation of duties including checks on facts, approvals, qa/qc, and agreements before finalization of payment or rejection.
+The prototype runs locally without an API key and supports multiple invoice formats, batch processing, human-in-the-loop checkpoints and resolutions, an audit trail, CLI-only verification, a minimal React frontend paired with a FastAPI backend, and segregation of duties, including independent checks of facts, approvals, QA/QC, and decision alignment before an invoice is paid or rejected.
 
 The original assignment brief is preserved below.
 
@@ -16,9 +16,9 @@ make ui       # dashboard at http://localhost:8000
 make check    # lint and test suite
 ```
 
-Notes: 
+Notes:
 - Requires [`uv`](https://docs.astral.sh/uv/) and `make`; `uv` installs Python 3.13 and every dependency itself. No Node install needed — the web build is already committed.
-- Run `make help` in terminal to explore individual commands. 
+- Run `make help` in terminal to explore individual commands.
 - Set `XAI_API_KEY` to use Grok for targeted ingestion repair plus Approval/QA reasoning. If left empty, the same pipeline can be run with deterministic offline reasoning.
 - Easiest way to set it: copy `.env.example` to `.env` and paste your key in — it's picked up automatically (CLI and `make ui` both), no need to `export` it in your shell. A real exported shell variable always wins if both are set.
 - `make demo` specifically checks whether `XAI_API_KEY` is set in the shell environment (not just `.env`) to decide whether to pass `--offline`, so to see live Grok reasoning during `make demo` you need to `export XAI_API_KEY=...` in the shell rather than relying on `.env` alone; `.env` alone is sufficient for `make run` and `make ui`, which load it via dotenv inside the Python process.
@@ -27,16 +27,16 @@ Notes:
 
 ## Architecture
 
-**Pattern:** 
-- The PoC settled on a Hexagonal design leveraging ports-and-adapters to maintain modularity and flexibility. 
-- The system keeps its core invoice logic separate from the tools it connects to. 
-- It can pull invoices from different sources, check inventory records, use either offline or online AI reasoning, and send payments without rewriting the workflow each time. 
+**Pattern:**
+- The prototype settled on a hexagonal design leveraging ports-and-adapters to maintain modularity and flexibility.
+- The system keeps its core invoice logic separate from the tools it connects to.
+- It can pull invoices from different sources, check inventory records, use either offline or online AI reasoning, and send payments without rewriting the workflow each time.
 - That separation makes it easy to support six invoice formats or swap technologies without filling the codebase with one-off rules.
 
 ```mermaid
 flowchart LR
     ING["Ingestion<br/>(deterministic parse;<br/>LLM-assisted repair only)"] --> VAL["Validation<br/>(all deterministic checks)"]
-    VAL -->|"repair needed, max 2x"| ING
+    VAL -->|"repair needed, max 2 attempts"| ING
     VAL -->|"findings ready"| APP["Approval<br/>(drafts decision + rationale)"]
     APP --> QA["QA / Critic<br/>(adversarial review,<br/>tighten-only, max 2 rounds)"]
     QA -->|"revise"| APP
@@ -46,15 +46,15 @@ flowchart LR
 
 See the [full technical architecture](docs/architecture-diagram.md) for ports, adapters, and infrastructure, or the [product flow](docs/product-flow.md) for the agent journey and end product.
 
-**Agentic Setup:** 
-- While the case brief specified four stages, I wanted to add an additional agent to help safeguard outputs from the workflow. 
+**Agentic Setup:**
+- While the case brief specified four stages, I wanted to add an additional agent to help safeguard outputs from the workflow.
 - An approval decision should not trigger payment without a second check. Otherwise, the system recreates the original control weakness: one actor can review an invoice and move money without independent oversight.
-- Before any payment is released, a **QA agent** reviews the proposed decision against the invoice and validation results. It can flag additional concerns, escalate the invoice, reject it, or return it for revision, but it cannot weaken an existing control. This creates a natural layer of quality control.
+- Before any payment is released, a **QA / Critic agent** reviews the proposed decision against the invoice and validation results. It can flag additional concerns, escalate the invoice, reject it, or return it for revision, but it cannot weaken an existing control. This creates a natural layer of quality control.
 
-**Drawing lines between deterministic and agentic outputs:** 
+**Drawing lines between deterministic and agentic outputs:**
 1. Every fact, including inventory levels, invoice totals, duplicate detection, and repeated line-item quantities are calculated directly by the system. AI is not used to determine these facts.
 2. AI is used only where judgment is required, including reviewing the verified facts, assessing whether the proposed decision is reasonable, and evaluating whether the explanation is well supported.
-3. The workflow does not depend on a single AI provider. If Grok is unavailable, the system continues using predefined business rules, and the fallback is recorded in the audit log. 
+3. The workflow does not depend on a single AI provider. If Grok is unavailable, the system continues using predefined business rules, and the fallback is recorded in the audit log.
 4. Invoice extraction follows the same approach. The system first uses standard document-processing methods to capture fields such as dates, quantities, and dollar amounts. AI is used only when a specific field cannot be resolved, and only to interpret that individual field—not to freely reinterpret the entire invoice.
 
 **Unrecognized formats fail safely.**
@@ -82,7 +82,7 @@ The system supports six formats: PDF, CSV, JSON, TXT, XML, and Excel. The case b
 
 Run `make check` (or `uv run pytest tests/ -v`) for the lint and test suite. The tests cover:
 
-- Exact decisions for the fixture matrix, including duplicate detection, inventory/math checks, approval plus QA/Critic policy, and human-resolution flows.
+- Exact decisions for the fixture matrix, including duplicate detection, inventory/math checks, approval plus QA / Critic policy, and human-resolution flows.
 - Payment safety: double-payment refusal, provider idempotency, and the CRITICAL finding floor that prevents silent auto-approval.
 - Fail-closed intake: content sniffing, malformed or unknown sources, unreadable PDFs, targeted repair loops, and adversarial CSV/JSON/XML inputs.
 - Operational surfaces: inbox filtering, escalation reports, database paths, the CLI, and the web service.
@@ -102,14 +102,14 @@ The live Tesseract OCR test is optional and runs only when `tesseract` is availa
 
 ## Build Methodology
 
-I leveraged a structured, spec-driven workflow (BMAD) end-to-end, and the full decision trail is committed in [`_bmad-output/`](_bmad-output/). The generated artifacts can be seen here:
+I leveraged a structured, spec-driven workflow (BMAD) end-to-end, and the full decision trail is committed in [`_bmad-output/`](_bmad-output/). The resulting artifacts are available here:
 
 - **[Architecture spine](_bmad-output/planning-artifacts/architecture/architecture-galatiq-case-invoices-2026-07-10/ARCHITECTURE-SPINE.md)** — the invariants everything was built from.
 - **[Adversarial review](_bmad-output/planning-artifacts/architecture/architecture-galatiq-case-invoices-2026-07-10/reviews/review-adversarial.md)** · **[rubric](_bmad-output/planning-artifacts/architecture/architecture-galatiq-case-invoices-2026-07-10/reviews/review-rubric.md)** · **[version verification](_bmad-output/planning-artifacts/architecture/architecture-galatiq-case-invoices-2026-07-10/reviews/review-versions.md)** — the three pre-code review passes and the gaps they caught.
 - **[Implementation spec](_bmad-output/implementation-artifacts/spec-invoice-pipeline.md)** — the machine contract the build was driven from.
 - **[Brainstorming session](_bmad-output/brainstorming/brainstorm-agent-architecture-2026-07-10/)** — where the five-agent shape came from.
 
-(The BMAD framework itself is installed locally (https://github.com/bmad-code-org/bmad-method) but git-ignored — only the artifacts it produced are checked in.)
+(The BMAD framework itself is installed locally (https://github.com/bmad-code-org/bmad-method) but is git-ignored — only the artifacts it produced are checked in.)
 
 ## Observability
 

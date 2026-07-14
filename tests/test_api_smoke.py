@@ -11,11 +11,12 @@ Isolation mirrors test_web_service.py's temp_env fixture (temp DB via
 backend.db.seed.seed(), service.DB_PATH/REPORTS_DIR monkeypatched), but
 also patches main.DB_PATH/main.REPORTS_DIR: frontend.api.app's lifespan
 calls service.ensure_db() on startup, which runs main._ensure_db() --
-that function reads main's own module-level DB_PATH/REPORTS_DIR (synced
-into backend.main via _sync_backend_config), not service's copies. Both
-must be patched before TestClient(app) triggers the lifespan startup
-event, which is why the fixture uses `with TestClient(app) as client`
-rather than constructing TestClient bare.
+that function reads main's own module-level DB_PATH/REPORTS_DIR, while
+service captured its own copies of those names at import via
+`from main import ...`, so both bindings must be patched. Both must be
+set before TestClient(app) triggers the lifespan startup event, which is
+why the fixture uses `with TestClient(app) as client` rather than
+constructing TestClient bare.
 """
 
 from __future__ import annotations

@@ -32,7 +32,7 @@ jobs:
         run: uv sync --locked
 
       - name: Lint
-        run: uv run ruff check backend/core/ backend/adapters/ backend/mcp_server/ backend/db/ backend/main.py frontend/ main.py tests/
+        run: uv run ruff check backend/core/ backend/adapters/ backend/mcp_server/ backend/db/ frontend/ main.py tests/
 
       - name: Test
         run: uv run pytest tests/ -v
