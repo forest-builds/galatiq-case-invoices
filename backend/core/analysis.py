@@ -27,7 +27,7 @@ _KNOWN_CATEGORIES: tuple[str, ...] = get_args(FindingCategory)
 @dataclass
 class EscalationRecord:
     invoice_number: str
-    status: str  # "pending" | "resolved"
+    status: str  # "pending" | "resolved" | "paid_before_duplicate_flag"
     human_decision: str | None  # "approve" | "reject", or None while pending
     original_rationale: str
     round: int
@@ -78,6 +78,23 @@ def build_escalation_report(rows: list[dict]) -> EscalationReport:
                 resolved_approved += 1
             elif human_decision == "reject":
                 resolved_rejected += 1
+        elif row.get("paid"):
+            # Paid-then-duplicate-escalated: the invoice was already paid
+            # via the normal approve path, and only later did a duplicate
+            # submission of the same invoice_number get ingested, detected
+            # as DUPLICATE_INVOICE, and escalated -- overwriting this row's
+            # `decision` column to "escalate_to_human" without any human
+            # ever running `--resolve` (so no pre_resolution_state audit
+            # entry exists either). `--resolve` refuses to touch a row
+            # that's already paid (see main.py's `_resolve()`: it returns
+            # early with "already paid -- nothing to resolve"), and
+            # `list_pending_escalations()` / `--inbox` correctly exclude
+            # it (`WHERE paid = 0`). So this row is neither an actionable
+            # "pending" item nor a human-"resolved" one -- give it its own
+            # honest status instead of miscounting it as pending.
+            original_rationale = row.get("rationale") or ""
+            status = "paid_before_duplicate_flag"
+            human_decision = None
         else:
             original_rationale = row.get("rationale") or ""
             status = "pending"
@@ -102,7 +119,14 @@ def build_escalation_report(rows: list[dict]) -> EscalationReport:
 
     resolved_count = resolved_approved + resolved_rejected
     return EscalationReport(
+        # "paid_before_duplicate_flag" rows are kept here: the invoice was
+        # genuinely escalated at least once, so this remains a historically
+        # accurate count of every invoice that ever tripped an escalation.
         total_ever_escalated=len(records),
+        # ...but they're excluded here (by not matching "pending"): they
+        # aren't actionable via --resolve/--inbox, so counting them would
+        # inflate the "pending" number above what a human can actually work
+        # through (this is the bug this module used to have).
         pending_count=sum(1 for r in records if r.status == "pending"),
         resolved_count=resolved_count,
         resolved_approved=resolved_approved,

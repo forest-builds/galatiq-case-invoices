@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from backend.core.domain import ApprovalDecision, GraphState
+from backend.core.domain import ApprovalDecision, GraphState, _DECISION_TIGHTNESS
 from backend.core.errors import ReasoningError
 from backend.core.ports import InventoryLedgerPort, QAVerdict, ReasoningPort
 
@@ -75,6 +75,27 @@ def make_qa_node(reasoning: ReasoningPort, offline: ReasoningPort, ledger: Inven
 
         final_decision = draft.decision if verdict.action == "concur" else verdict.decision
         assert final_decision is not None
+        if _DECISION_TIGHTNESS[final_decision] < _DECISION_TIGHTNESS[draft.decision]:
+            # Tighten-only invariant (AD-7): a verdict is never allowed to
+            # move the decision to a looser point than Approval's own
+            # draft, no matter what the reasoning adapter returned (a
+            # hostile/buggy online adapter could claim action="tighten"
+            # while actually loosening). Equal tightness -- the normal
+            # "concur" case -- does not trip this; only strictly looser.
+            logger.warning(
+                "qa_critic: verdict attempted to loosen %s->%s, clamping to draft decision",
+                draft.decision,
+                final_decision,
+            )
+            ledger.append_audit_log(
+                state.invoice.invoice_number,
+                "tighten_only_violation_clamped",
+                f"Reasoning adapter returned verdict.action={verdict.action!r} with "
+                f"decision={final_decision!r}, which is looser than Approval's draft "
+                f"decision={draft.decision!r}; tighten-only invariant (AD-7) enforced "
+                "the draft decision instead.",
+            )
+            final_decision = draft.decision
         final = ApprovalDecision(decision=final_decision, rationale=draft.rationale, round=draft.round)
         stage = _TERMINAL_STAGE[final_decision]
         logger.info("qa_critic: verdict=%s final_decision=%s", verdict.action, final_decision)

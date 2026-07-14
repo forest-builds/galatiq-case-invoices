@@ -27,6 +27,17 @@ FindingCategory = Literal[
 
 Decision = Literal["approve", "reject", "escalate_to_human"]
 
+# Tightness ordering for Decision, loosest to tightest (AD-7). Shared by
+# QA/Critic's tighten-only enforcement (core/agents/qa_critic.py) and by
+# the offline reasoning adapter's own concur-vs-tighten check -- defined
+# here, in core, so the adapter can import it without QA needing to
+# import anything from backend/adapters.
+_DECISION_TIGHTNESS: dict[Decision, int] = {
+    "approve": 0,
+    "escalate_to_human": 1,
+    "reject": 2,
+}
+
 Stage = Literal[
     "ingestion",
     "validation",

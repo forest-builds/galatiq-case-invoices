@@ -247,7 +247,15 @@ def _escalation_report() -> int:
             detail.add_column("Human Decision")
             detail.add_column("Causes")
             for r in report.records:
-                detail.add_row(r.invoice_number, r.status, r.human_decision or "-", ", ".join(r.causes) or "-")
+                if r.status == "paid_before_duplicate_flag":
+                    # No human ever decided this one via --resolve -- it was
+                    # already paid before a later duplicate submission got
+                    # escalated -- so render the ledger's actual state
+                    # instead of a blank dash that would look unresolved.
+                    human_decision_display = "paid (pre-existing)"
+                else:
+                    human_decision_display = r.human_decision or "-"
+                detail.add_row(r.invoice_number, r.status, human_decision_display, ", ".join(r.causes) or "-")
             console.print(detail)
 
         return 0

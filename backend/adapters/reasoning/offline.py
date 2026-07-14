@@ -27,7 +27,14 @@ import re
 from datetime import datetime
 from decimal import Decimal
 
-from backend.core.domain import ApprovalDecision, CritiqueNote, Decision, Finding, Invoice
+from backend.core.domain import (
+    ApprovalDecision,
+    CritiqueNote,
+    Decision,
+    Finding,
+    Invoice,
+    _DECISION_TIGHTNESS,
+)
 from backend.core.ports import QAVerdict, ReasoningPort
 
 # A wider net than core.agents.ingestion's primary format list -- offline
@@ -45,13 +52,6 @@ _ESCALATE_CATEGORIES = frozenset(
 )
 
 _LARGE_INVOICE_THRESHOLD = Decimal("10000")
-
-# Tightness ordering used by QA's monotonic-tightening rule (AD-7).
-_TIGHTNESS: dict[Decision, int] = {
-    "approve": 0,
-    "escalate_to_human": 1,
-    "reject": 2,
-}
 
 
 def _describe(findings: list[Finding]) -> str:
@@ -119,7 +119,7 @@ class OfflineReasoningAdapter(ReasoningPort):
     ) -> QAVerdict:
         correct_decision, correct_rationale = _decide(invoice, findings)
 
-        if _TIGHTNESS[draft.decision] >= _TIGHTNESS[correct_decision]:
+        if _DECISION_TIGHTNESS[draft.decision] >= _DECISION_TIGHTNESS[correct_decision]:
             # Draft is already at least as tight as the independently
             # recomputed policy result -- concur with the draft as-is.
             return QAVerdict(action="concur", decision=draft.decision)

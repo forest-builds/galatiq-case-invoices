@@ -10,7 +10,7 @@
 INVOICE ?= data/invoices/invoice_1003.txt
 
 help: ## Show this list of commands
-	@echo "Galatiq invoice pipeline — available commands:"
+	@echo "Galatiq invoice pipeline's available commands:"
 	@echo ""
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -22,7 +22,7 @@ help: ## Show this list of commands
 	@echo "  make test INVOICE=data/invoices/invoice_1005.json  # same thing, no API key needed"
 	@echo "  make resolve INVOICE=INV-1014 DECISION=approve"
 
-demo: build clean ## START HERE: set up and run the whole thing end to end (uses live AI if you set a key, works fine without one)
+demo: build clean ## START HERE: set up and run the whole thing end to end (uses AI if a key is set, also works without one)
 	@echo ""
 	@if [ -n "$$XAI_API_KEY" ]; then \
 		echo ">>> XAI_API_KEY found — using live Grok reasoning"; \
@@ -39,10 +39,10 @@ demo: build clean ## START HERE: set up and run the whole thing end to end (uses
 	@echo ">>> Step 3: show a summary of what got escalated and why"
 	uv run python main.py --escalation-report
 
-build: ## Install everything needed to run the project (do this first)
+build: ## Install everything needed to run the project
 	uv sync
 
-run: ## Process one invoice using live AI (Grok) reasoning — needs an XAI_API_KEY
+run: ## Process one invoice using Grok reasoning (needs an XAI_API_KEY)
 	uv run python main.py --invoice_path=$(INVOICE)
 
 test: ## Process one invoice with no API key needed (uses built-in rule-based logic instead of live AI)
@@ -65,7 +65,7 @@ ui: ## Start the web dashboard at http://localhost:8000 with a fresh demo ledger
 	rm -rf reports/ logs/
 	uv run uvicorn frontend.api:app --host 127.0.0.1 --port 8000
 
-check: ## Run all the automated checks (code style + full test suite) — same as CI
+check: ## Run all the automated checks (code style + full test suite), same as CI
 	uv run ruff check backend/core/ backend/adapters/ backend/mcp_server/ backend/db/ backend/main.py frontend/ main.py tests/
 	uv run pytest tests/ -v
 

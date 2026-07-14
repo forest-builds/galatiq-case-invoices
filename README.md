@@ -2,9 +2,9 @@
 
 ## Submission
 
-Below you can find **Forest Coon's Galatiq case assessment.** My goal with this was to demonstrate not only how a multi-agentic appraoch can resolve the core problem of handling messy invoices, but how advanced agnetic coding tecniques paired with understanding the core problem can provide an advanced solution for a customer within a short time period, ready for iteration.
+Below you can find **Forest Coon's Galatiq case assessment.** My goal with this was to demonstrate not only how a multi-agentic approach can resolve the core problem of handling messy invoices, but how advanced agentic coding techniques paired with understanding the core problem can provide an advanced solution for a customer within a short time period, ready for iteration.
 
-The poc runs locall without an API key and supports multiple invoice formats, batch process, human-in-the-loop checkpoints and resolutions, an audit trail, cli-only verification, a minimal react fontend to pair with a fast api backend, and the segretaion of dutueis including checks on facts, approvals, qa/qc, and agreements before finalization of payment or rejection. 
+The PoC runs locally without an API key and supports multiple invoice formats, batch processing, human-in-the-loop checkpoints and resolutions, an audit trail, cli-only verification, a minimal react frontend to pair with a FastAPI backend, and the segregation of duties including checks on facts, approvals, qa/qc, and agreements before finalization of payment or rejection.
 
 The original assignment brief is preserved below.
 
@@ -17,15 +17,18 @@ make check    # lint and test suite
 ```
 
 Notes: 
+- Requires [`uv`](https://docs.astral.sh/uv/) and `make`; `uv` installs Python 3.13 and every dependency itself. No Node install needed — the web build is already committed.
 - Run `make help` in terminal to explore individual commands. 
-- Set `XAI_API_KEY` to use Grok for targeted ingestion repair plus Approval/QA reasoning. If left empty, the same pipeline can be run wiht deterministic offline reasoning.
+- Set `XAI_API_KEY` to use Grok for targeted ingestion repair plus Approval/QA reasoning. If left empty, the same pipeline can be run with deterministic offline reasoning.
 - Easiest way to set it: copy `.env.example` to `.env` and paste your key in — it's picked up automatically (CLI and `make ui` both), no need to `export` it in your shell. A real exported shell variable always wins if both are set.
+- `make demo` specifically checks whether `XAI_API_KEY` is set in the shell environment (not just `.env`) to decide whether to pass `--offline`, so to see live Grok reasoning during `make demo` you need to `export XAI_API_KEY=...` in the shell rather than relying on `.env` alone; `.env` alone is sufficient for `make run` and `make ui`, which load it via dotenv inside the Python process.
 - Tesseract is optional for scanned-PDF OCR.
+- `make demo` batch outcomes can differ from the brief's own scenario table (e.g. an invoice predicted to "pass validation" may show as rejected) because inventory is consumed cumulatively across the run — see the Testing section for why fresh-vs-persistent DB state causes this.
 
 ## Architecture
 
 **Pattern:** 
-- The poc settled on a Hexagonal design leveraging ports-and-adapters to maintain modularity and flexibility. 
+- The PoC settled on a Hexagonal design leveraging ports-and-adapters to maintain modularity and flexibility. 
 - The system keeps its core invoice logic separate from the tools it connects to. 
 - It can pull invoices from different sources, check inventory records, use either offline or online AI reasoning, and send payments without rewriting the workflow each time. 
 - That separation makes it easy to support six invoice formats or swap technologies without filling the codebase with one-off rules.
@@ -44,12 +47,12 @@ flowchart LR
 See the [full technical architecture](docs/architecture-diagram.md) for ports, adapters, and infrastructure, or the [product flow](docs/product-flow.md) for the agent journey and end product.
 
 **Agentic Setup:** 
-- While the case brief sepcified four stages, I wanted to add an additional agent to help safeguard outputs from the workflow. 
+- While the case brief specified four stages, I wanted to add an additional agent to help safeguard outputs from the workflow. 
 - An approval decision should not trigger payment without a second check. Otherwise, the system recreates the original control weakness: one actor can review an invoice and move money without independent oversight.
 - Before any payment is released, a **QA agent** reviews the proposed decision against the invoice and validation results. It can flag additional concerns, escalate the invoice, reject it, or return it for revision, but it cannot weaken an existing control. This creates a natural layer of quality control.
 
 **Drawing lines between deterministic and agentic outputs:** 
-1. Every fact, including inventory levels, invoice totals, duplicate detection, and repeated line-item quantities—are calculated directly by the system. AI is not used to determine these facts.
+1. Every fact, including inventory levels, invoice totals, duplicate detection, and repeated line-item quantities are calculated directly by the system. AI is not used to determine these facts.
 2. AI is used only where judgment is required, including reviewing the verified facts, assessing whether the proposed decision is reasonable, and evaluating whether the explanation is well supported.
 3. The workflow does not depend on a single AI provider. If Grok is unavailable, the system continues using predefined business rules, and the fallback is recorded in the audit log. 
 4. Invoice extraction follows the same approach. The system first uses standard document-processing methods to capture fields such as dates, quantities, and dollar amounts. AI is used only when a specific field cannot be resolved, and only to interpret that individual field—not to freely reinterpret the entire invoice.
@@ -114,24 +117,28 @@ Every run writes structured, machine-parseable JSON lines to `logs/pipeline.json
 
 Concise production gaps and their triggers live in [`docs/prod-notes.md`](docs/prod-notes.md).
 
-## Known Limitations (Scoped Out, Deliberately)
+## Known Limitations
 
-- Item matching is exact (case/whitespace/punctuation-normalized), not fuzzy — good enough for these fixtures, would need a real fuzzy-match library for messier real-world OCR.
-- The audit log is append-only but not cryptographically tamper-evident.
-- No distributed tracing / LLM observability platform (Langfuse, etc.) — the JSON log lines and audit trail (above) cover this prototype's scale; a platform earns its keep once there's enough call volume to need sampling, cost dashboards, or prompt-version diffing.
-- Postgres was explicitly out of scope for a local prototype; SQLite covers the requirements without the added complexity. A web UI (`make ui`) was built anyway — see Above and Beyond — but it's a thin driving adapter over the same pipeline, not a reason to add a real database.
+* **Exact item matching:** Item names are normalized for capitalization, whitespace, and punctuation but are not matched using fuzzy logic. This is sufficient for the provided data but would need to be expanded for noisier OCR output or inconsistent product naming.
+* **Audit-log integrity:** The audit log is append-only but is not cryptographically tamper-evident.
+* **LLM observability:** The prototype does not include a dedicated LLM observability platform such as Langfuse. Structured application logs and the business audit trail provide sufficient visibility at the current scale. A dedicated platform would become more useful as call volume, model costs, prompt versions, and evaluation requirements grow.
+* **Local database:** SQLite was selected for the local prototype because it meets the case requirements without introducing additional infrastructure. A production deployment with higher concurrency, multiple workers, or stronger availability requirements would likely require a production-grade database such as PostgreSQL.
+* **Web interface:** The optional web interface uses the same workflow, ports, and domain logic as the CLI. It is a thin interface layer rather than a separate implementation of the invoice pipeline.
 
 ## Productionization Roadmap
 
-Honest next steps if this moved beyond a prototype, not just a list of things I didn't get to:
+The next production investments would be driven by usage, scale, and control requirements:
+* **Per-task model routing with LiteLLM:** All AI-assisted reasoning currently uses the same Grok model, although the tasks have different cost, latency, and quality requirements. Interpreting one ambiguous invoice field is lower risk than reviewing a decision that may authorize payment.
+  - A routing layer behind `ReasoningPort` could direct lower-risk tasks to faster, lower-cost models and higher-stakes approval and QA tasks to stronger models. It could also provide fallback to a second AI provider if Grok is unavailable, in addition to the system's existing deterministic fallback.
+  - This was not added to the prototype because only one AI provider is currently required and there is not yet usage data showing where model cost or latency creates a meaningful constraint. The existing `ReasoningPort` boundary allows routing to be added without changing the agent workflow.
+* **Cryptographic audit integrity:** Add hash chaining or external anchoring if the audit trail must provide evidence of tampering rather than protection against accidental modification alone.
+* **Expanded LLM observability:** Add centralized tracing, model-cost monitoring, prompt-version tracking, and evaluation tooling once AI call volume and operational complexity justify the additional platform.
 
-- **Per-agent model routing.** Every LLM call currently goes through one Grok model, regardless of stakes. `Ingestion.verify_field` (interpret one ambiguous string) and `Approval`/`QA` (decide whether real money moves) have very different cost/quality tradeoffs — a router (e.g. LiteLLM) sitting behind `ReasoningPort` could send the former to a cheaper/faster model and the latter to the strongest available one, plus give automatic fallback to a second *provider* if Grok itself is down, not just the existing offline-rules fallback. Didn't build this because there's only one provider in play right now and no data yet on where the cost/latency actually hurts — but the port boundary is exactly where it would slot in without touching any agent code.
-- **Cryptographic audit-log integrity** (hash-chained or externally anchored) once the audit trail needs to survive an adversarial insider, not just accidental data loss.
-- **LLM observability platform** once call volume justifies it (see Known Limitations, above).
-
-The short production roadmap lives in [`docs/prod-notes.md`](docs/prod-notes.md).
+The condensed production plan is available in [`docs/prod-notes.md`](docs/prod-notes.md).
 
 ## End of Submission
+
+*The original assignment brief follows, unedited, for reference.*
 
 ## Background
 
@@ -174,7 +181,7 @@ Sample invoices are provided in the `data/invoices/` directory in various format
 
 ### Mock Inventory Database (Required Setup)
 
-**Note: this step is now automatic.** `db/seed.py` is the single source of truth for schema + seed data (it also adds a `unit_price` column plus the `invoice_ledger`/`audit_log` tables), and `main.py` / the MCP server call it on first run whenever `inventory.db` doesn't exist yet — nothing to run by hand. The snippet below is the brief's original starter code, kept for reference; running it manually against an already-seeded DB will fail (`UNIQUE constraint failed`) since it isn't idempotent like the real seed script.
+**Note: this step is now automatic.** `backend/db/seed.py` is the single source of truth for schema + seed data (it also adds a `unit_price` column plus the `invoice_ledger`/`audit_log` tables), and `main.py` / the MCP server call it on first run whenever `inventory.db` doesn't exist yet — nothing to run by hand. The snippet below is the brief's original starter code, kept for reference; running it manually against an already-seeded DB will fail (`UNIQUE constraint failed`) since it isn't idempotent like the real seed script.
 
 Before running the system, you **must** create a local SQLite database that the validation agent will check invoices against. The sample invoices in `data/invoices/` reference specific items and quantities — your database needs to contain matching inventory records so the validation stage can flag mismatches, out-of-stock items, and unknown products.
 

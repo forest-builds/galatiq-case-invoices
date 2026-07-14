@@ -67,6 +67,44 @@ def test_build_escalation_report_resolved_recovers_original_cause():
     assert record.causes == ["CURRENCY_MISMATCH"]
 
 
+def test_build_escalation_report_paid_before_duplicate_escalation_is_not_pending():
+    # INV-1004-shaped row: invoice paid successfully via the normal approve
+    # path, then a later duplicate submission of the same invoice_number
+    # was detected as DUPLICATE_INVOICE and escalated, upserting this same
+    # ledger row's `decision` to "escalate_to_human" -- but paid stays 1
+    # and no human ever ran --resolve, so no pre_resolution_state audit
+    # entry exists either.
+    rows = [
+        {
+            "invoice_number": "INV-1004",
+            "decision": "escalate_to_human",
+            "rationale": "Escalated to human review: ... DUPLICATE_INVOICE ...",
+            "round": 1,
+            "paid": True,
+            "created_at": "t1",
+            "updated_at": "t2",
+            "pre_resolution_state": None,
+        }
+    ]
+    report = build_escalation_report(rows)
+
+    # Not actionable via --resolve/--inbox, so it must not inflate pending_count.
+    assert report.pending_count == 0
+    # No human ever decided it, so it must not count as resolved either.
+    assert report.resolved_count == 0
+    assert report.resolved_approved == 0
+    assert report.resolved_rejected == 0
+    # It was genuinely escalated at least once, so it's kept in the
+    # historically-accurate "ever escalated" total.
+    assert report.total_ever_escalated == 1
+
+    record = report.records[0]
+    assert record.status == "paid_before_duplicate_flag"
+    assert record.human_decision is None
+    assert record.causes == ["DUPLICATE_INVOICE"]
+    assert report.cause_breakdown == {"DUPLICATE_INVOICE": 1}
+
+
 def test_build_escalation_report_empty():
     report = build_escalation_report([])
     assert report.total_ever_escalated == 0

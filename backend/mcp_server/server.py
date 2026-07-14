@@ -39,7 +39,16 @@ from backend.db.seed import resolve_db_path, seed  # noqa: E402
 
 ESCALATED_SNAPSHOT_EVENT = "escalated_snapshot"
 
-mcp = FastMCP("galatiq-inventory-ledger")
+# FastMCP defaults to log_level="INFO", which installs its own stderr
+# RichHandler inside this subprocess (mcp.server.fastmcp.utilities.logging
+# .configure_logging) and prints one "Processing request of type ..." line
+# per tool call -- inherited by the parent's terminal and interleaved with
+# main.py's own Rich panels. That's a separate logging config from
+# backend/main.py's _setup_logging() (which only applies to the parent
+# process); WARNING keeps genuine problems visible while dropping the
+# per-call noise. logs/pipeline.jsonl is unaffected either way -- it's
+# written by the parent process, not this subprocess.
+mcp = FastMCP("galatiq-inventory-ledger", log_level="WARNING")
 
 _conn: sqlite3.Connection | None = None
 

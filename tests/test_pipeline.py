@@ -186,6 +186,43 @@ def test_critical_floor_override(fresh_ledger):
     assert result["approval_decision"].decision == "escalate_to_human"
 
 
+class _AlwaysLoosensStub(ReasoningPort):
+    """Deliberately hostile: always claims action="tighten" while actually
+    returning the loosest possible decision ("approve"), regardless of the
+    draft it's given. Proves the tighten-only clamp in qa_critic.py is
+    code-enforced, not merely a property of a well-behaved adapter."""
+
+    def draft_approval(self, invoice, findings, round, critique_note):  # noqa: A002
+        raise NotImplementedError
+
+    def critique(self, invoice, findings, draft):
+        return QAVerdict(action="tighten", decision="approve")
+
+    def verify_field(self, field_name, raw_value, context):
+        raise NotImplementedError
+
+
+def test_tighten_only_floor_prevents_loosening(fresh_ledger):
+    invoice = Invoice(
+        invoice_number="TEST-LOOSEN",
+        vendor_raw="Test Vendor",
+        vendor_parsed="Test Vendor",
+        amount=Amount(value=Decimal("100")),
+        due_date_raw="2026-01-01",
+        due_date_parsed=None,
+        line_items=[],
+    )
+    findings = [Finding(category="PRICE_DEVIATION", severity="WARNING", message="test", raw_evidence={})]
+    draft = ApprovalDecision(decision="escalate_to_human", rationale="correctly escalated", round=1)
+    state = GraphState(invoice=invoice, findings=findings, approval_decision=draft, source_path="test")
+
+    hostile_reasoning = _AlwaysLoosensStub()
+    qa_node = make_qa_node(hostile_reasoning, hostile_reasoning, fresh_ledger)
+    result = qa_node(state)
+
+    assert result["approval_decision"].decision == "escalate_to_human"
+
+
 # ---------------------------------------------------------------------------
 # Ingestion repair loop (AD-6) -- synthetic, since real fixtures all parse
 # cleanly on the first pass
